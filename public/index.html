@@ -57,14 +57,19 @@
       if (introFinished) return;
       introFinished = true;
       const startWave = () => {
-        wave.classList.add('run');
-        window.setTimeout(() => {
+        let transitionFinished = false;
+        const finishTransition = () => {
+          if (transitionFinished) return;
+          transitionFinished = true;
           intro.remove();
           wave.remove();
           const frame = mount.querySelector('iframe');
           if (frame) frame.classList.add('ready');
           mount.setAttribute('aria-busy', 'false');
-        }, 980);
+        };
+        wave.addEventListener('animationend', finishTransition, { once: true });
+        wave.classList.add('run');
+        window.setTimeout(finishTransition, 1100);
       };
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         intro.classList.add('logo-shift');

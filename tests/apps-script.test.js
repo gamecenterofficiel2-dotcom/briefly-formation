@@ -233,6 +233,9 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.match(publicHtml, /intro\.classList\.add\('logo-shift'\)/);
   assert.match(publicHtml, /intro\.classList\.add\('logo-replaced'\)/);
   assert.match(publicHtml, /intro\.classList\.add\('logo-replaced'\);\s*window\.setTimeout\(startWave, 760\)/);
+  assert.match(publicHtml, /wave\.addEventListener\('animationend', finishTransition, \{ once: true \}\)/);
+  assert.match(publicHtml, /const finishTransition = \(\) => \{[\s\S]*?intro\.remove\(\);[\s\S]*?wave\.remove\(\);[\s\S]*?frame\.classList\.add\('ready'\)/);
+  assert.match(publicHtml, /window\.setTimeout\(finishTransition, 1100\)/);
   assert.match(publicHtml, /wave-cross/);
   assert.match(publicHtml, /<svg viewBox="0 0 100 100"/);
   assert.match(publicHtml, /<path d="M12 0H84C98 7 76 13 89 21/);
