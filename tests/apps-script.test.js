@@ -298,6 +298,7 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.match(appHtml, /name="staffStep"/);
   assert.match(appHtml, /reviewStaffProgressionRequest/);
   assert.match(appHtml, /Demandes de validation/);
+  assert.match(appHtml, /\$\{renderStaffProgressionPanel\(data\.staffProgression\)\}/);
   assert.doesNotMatch(appHtml, /Demander cette formation|Demande reçue|En attente de validation/);
   assert.doesNotMatch(appHtml, /location\.reload/);
   const serverCode = fs.readFileSync(path.join(__dirname, '../apps-script/Code.gs'), 'utf8');
