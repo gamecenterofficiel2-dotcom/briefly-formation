@@ -8,24 +8,72 @@
   <title>Briefly Formation</title>
   <link rel="icon" href="./assets/briefly-logo.webp" type="image/webp">
   <style>
-    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#f4f0e7;color:#14223e;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.topbar{height:76px;display:flex;align-items:center;justify-content:center;gap:12px}.topbar img{width:44px;height:44px;border-radius:50%}.topbar strong{font-size:18px}.frame{display:block;width:100%;height:calc(100vh - 76px);min-height:860px;border:0}.setup{max-width:600px;margin:80px auto;padding:30px;border-radius:16px;background:#fff;box-shadow:0 20px 55px #15233c1a;text-align:center}.setup h1{font-size:25px}.setup p{font-size:14px;line-height:1.7;color:#657188}.setup code{padding:3px 6px;border-radius:4px;background:#f4f0e7;color:#14223e}@media(max-width:700px){.frame{height:calc(100vh - 65px);min-height:1050px}.topbar{height:65px}}
+    :root{color-scheme:light;--navy:#14223e;--cream:#f4f0e7}
+    *{box-sizing:border-box}
+    html,body,#mount{width:100%;height:100%;min-height:100%;margin:0}
+    body{overflow:hidden;background:var(--cream);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    #mount{position:fixed;inset:0}
+    .frame{display:block;width:100%;height:100%;border:0;background:var(--cream);opacity:0;transition:opacity .25s ease}
+    .frame.ready{opacity:1}
+    #intro{position:fixed;inset:0;z-index:2;display:grid;place-items:center;background:var(--cream);transition:opacity .3s ease}
+    #intro video{display:block;width:min(88vw,620px);max-height:76vh;object-fit:contain}
+    #intro.done{opacity:0;pointer-events:none}
+    #wave{position:fixed;z-index:3;top:-12%;bottom:-12%;left:-145vw;width:145vw;background:var(--navy);border-radius:0 50% 50% 0 / 0 56% 56% 0;pointer-events:none}
+    #wave.run{animation:wave-cross .95s cubic-bezier(.72,0,.24,1) forwards}
+    @keyframes wave-cross{to{transform:translateX(260vw)}}
+    .setup{position:fixed;inset:0;display:grid;place-content:center;padding:28px;background:var(--cream);text-align:center;color:var(--navy)}
+    .setup p{max-width:520px;line-height:1.7;color:#657188}
+    .setup code{padding:3px 6px;border-radius:4px;background:#fff}
+    @media(prefers-reduced-motion:reduce){#intro{transition:none}#wave.run{animation-duration:.01ms}}
   </style>
   <script src="./app-config.js"></script>
 </head>
 <body>
-  <header class="topbar"><img src="./assets/briefly-logo.webp" alt=""><strong>Briefly Formation</strong></header>
-  <div id="mount"></div>
+  <div id="mount" aria-busy="true"></div>
+  <div id="intro" aria-label="Animation du logo Briefly Formation">
+    <video id="logo-intro" autoplay muted playsinline preload="auto">
+      <source src="./assets/briefly-logo-animation.mp4" type="video/mp4">
+    </video>
+  </div>
+  <div id="wave" aria-hidden="true"></div>
   <script>
     const url = window.BRIEFLY_APP_URL;
     const mount = document.querySelector('#mount');
+    const intro = document.querySelector('#intro');
+    const animation = document.querySelector('#logo-intro');
+    const wave = document.querySelector('#wave');
+    let introFinished = false;
+
+    function revealApp() {
+      if (introFinished) return;
+      introFinished = true;
+      intro.classList.add('done');
+      wave.classList.add('run');
+      window.setTimeout(() => {
+        intro.remove();
+        wave.remove();
+        const frame = mount.querySelector('iframe');
+        if (frame) frame.classList.add('ready');
+        mount.setAttribute('aria-busy', 'false');
+      }, 980);
+    }
+
     if (/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url || '')) {
       const frame = document.createElement('iframe');
       frame.className = 'frame';
       frame.title = 'Application Briefly Formation';
       frame.src = url;
       mount.appendChild(frame);
+      animation.addEventListener('ended', revealApp, { once: true });
+      animation.addEventListener('error', revealApp, { once: true });
+      window.setTimeout(revealApp, 8000);
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) revealApp();
+      else animation.play().catch(revealApp);
     } else {
-      mount.innerHTML = '<section class="setup"><h1>Le portail arrive bientôt</h1><p>Déployez l’application Google Apps Script comme application Web, puis collez son URL publique terminant par <code>/exec</code> dans <code>public/app-config.js</code> avant de publier ce dépôt.</p></section>';
+      intro.remove();
+      wave.remove();
+      mount.removeAttribute('aria-busy');
+      mount.innerHTML = '<section class="setup"><h1>Briefly Formation</h1><p>Déployez l’application Google Apps Script, puis ajoutez son URL publique terminant par <code>/exec</code> dans <code>public/app-config.js</code>.</p></section>';
     }
   </script>
 </body>
