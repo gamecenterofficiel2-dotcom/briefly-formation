@@ -18,7 +18,9 @@
     #intro{position:fixed;inset:0;z-index:2;display:grid;place-items:center;background:var(--cream);transition:opacity .3s ease}
     #intro video{display:block;width:min(88vw,620px);max-height:76vh;object-fit:contain}
     #intro.done{opacity:0;pointer-events:none}
-    #wave{position:fixed;z-index:3;top:-12%;bottom:-12%;left:-145vw;width:145vw;background:var(--navy);border-radius:0 50% 50% 0 / 0 56% 56% 0;pointer-events:none}
+    #wave{position:fixed;z-index:3;top:-12%;bottom:-12%;left:-145vw;width:145vw;pointer-events:none}
+    #wave svg{display:block;width:100%;height:100%;overflow:visible}
+    #wave path{fill:var(--navy)}
     #wave.run{animation:wave-cross .95s cubic-bezier(.72,0,.24,1) forwards}
     @keyframes wave-cross{to{transform:translateX(260vw)}}
     .setup{position:fixed;inset:0;display:grid;place-content:center;padding:28px;background:var(--cream);text-align:center;color:var(--navy)}
@@ -35,7 +37,7 @@
       <source src="./assets/briefly-logo-animation.mp4" type="video/mp4">
     </video>
   </div>
-  <div id="wave" aria-hidden="true"></div>
+  <div id="wave" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false"><path d="M0 0H82C98 6 76 13 89 20S101 31 84 39 75 50 91 57 99 68 82 75 76 88 90 94 82 99 82 100H0Z"></path></svg></div>
   <script>
     const url = window.BRIEFLY_APP_URL;
     const mount = document.querySelector('#mount');

@@ -224,12 +224,17 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.ok(fs.statSync(logoAnimation).size > 0);
   assert.match(publicHtml, /briefly-logo-animation\.mp4/);
   assert.match(publicHtml, /wave-cross/);
+  assert.match(publicHtml, /<svg viewBox="0 0 100 100"/);
+  assert.match(publicHtml, /<path d="M0 0H82C98 6 76 13 89 20/);
+  assert.doesNotMatch(publicHtml, /border-radius:0 50% 50%/);
   assert.match(publicHtml, /prefers-reduced-motion/);
   assert.doesNotMatch(publicHtml, /briefly-intro-played|introAlreadyPlayed/);
   assert.match(publicHtml, /animation\.play\(\)\.catch\(revealApp\)/);
   assert.doesNotMatch(appHtml, /Unexpected embedding origin/);
-  assert.match(appHtml, /Continuer avec Discord/);
-  assert.match(appHtml, /sans code ni message privé/);
+  assert.match(appHtml, /Connecte-toi avec Discord, cher staff/);
+  assert.match(appHtml, /<svg viewBox="0 0 24 18" aria-hidden="true"/);
+  assert.match(appHtml, /class="discord-login"/);
+  assert.doesNotMatch(appHtml, /Votre rôle Staff est vérifié automatiquement|sans code ni message privé/);
   assert.doesNotMatch(appHtml, /code a été envoyé en message privé/);
   assert.doesNotMatch(appHtml, /name="discordId"|Entrez votre ID Discord/);
   assert.match(appHtml, /getDiscordOAuthResult/);
@@ -250,7 +255,7 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.doesNotMatch(appHtml, /Patientez, nous préparons votre espace/);
   assert.match(appHtml, /function renderReconnect/);
   assert.match(appHtml, /function initializeApp/);
-  assert.match(appHtml, /Connectez-vous avec Discord pour continuer/);
+  assert.doesNotMatch(appHtml, /Connectez-vous avec Discord pour continuer/);
   assert.doesNotMatch(appHtml, /VOTRE ESPACE DE FORMATION|Autorisez la connexion Discord/);
   assert.match(appHtml, /catch\(error\)\{notify\(error\.message/);
   assert.match(appHtml, /data-delete-course/);
