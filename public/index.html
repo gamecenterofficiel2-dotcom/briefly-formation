@@ -16,7 +16,10 @@
     .frame{display:block;width:100%;height:100%;border:0;background:var(--cream);opacity:0;transition:opacity .25s ease}
     .frame.ready{opacity:1}
     #intro{position:fixed;inset:0;z-index:2;display:grid;place-items:center;background:var(--cream);transition:opacity .3s ease}
-    #intro video{display:block;width:min(88vw,620px);max-height:76vh;object-fit:contain}
+    #intro video{display:block;width:min(88vw,620px);max-height:76vh;object-fit:contain;transition:transform .65s cubic-bezier(.2,.8,.2,1),opacity .4s ease}
+    #formation-logo{position:absolute;top:50%;left:50%;width:min(72vw,880px);max-height:72vh;object-fit:contain;opacity:0;transform:translate(-50%,-50%) scale(.82);mix-blend-mode:multiply;transition:transform .65s cubic-bezier(.2,.8,.2,1),opacity .42s ease}
+    #intro.logo-shift video{transform:translateX(-min(26vw,360px)) scale(.68);opacity:0}
+    #intro.logo-replaced #formation-logo{opacity:1;transform:translate(calc(-50% - min(25vw,340px)),-50%) scale(.7)}
     #intro.done{opacity:0;pointer-events:none}
     #wave{position:fixed;z-index:3;top:-12%;bottom:-12%;left:-145vw;width:145vw;pointer-events:none}
     #wave svg{display:block;width:100%;height:100%;overflow:visible}
@@ -26,7 +29,8 @@
     .setup{position:fixed;inset:0;display:grid;place-content:center;padding:28px;background:var(--cream);text-align:center;color:var(--navy)}
     .setup p{max-width:520px;line-height:1.7;color:#657188}
     .setup code{padding:3px 6px;border-radius:4px;background:#fff}
-    @media(prefers-reduced-motion:reduce){#intro{transition:none}#wave.run{animation-duration:.01ms}}
+    @media(max-width:600px){#formation-logo{width:68vw}#intro.logo-replaced #formation-logo{transform:translate(calc(-50% - 23vw),-50%) scale(.76)}}
+    @media(prefers-reduced-motion:reduce){#intro{transition:none}#intro video,#formation-logo{transition:none}#intro.logo-replaced #logo-intro{opacity:0}#wave.run{animation-duration:.01ms}}
   </style>
   <script src="./app-config.js"></script>
 </head>
@@ -36,6 +40,7 @@
     <video id="logo-intro" autoplay muted playsinline preload="auto">
       <source src="./assets/briefly-logo-animation.mp4" type="video/mp4">
     </video>
+    <img id="formation-logo" src="./assets/briefly-formation-logo.png" alt="">
   </div>
   <div id="wave" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false"><path d="M12 0H84C98 7 76 13 89 21S100 31 84 39 75 50 91 57 99 68 82 75 76 88 90 94 84 100 84 100H14C4 94 22 87 11 80S1 69 14 60 23 50 10 42 2 30 16 22 6 8 12 0Z"></path></svg></div>
   <script>
@@ -49,15 +54,26 @@
     function revealApp() {
       if (introFinished) return;
       introFinished = true;
-      intro.classList.add('done');
-      wave.classList.add('run');
+      const startWave = () => {
+        wave.classList.add('run');
+        window.setTimeout(() => {
+          intro.remove();
+          wave.remove();
+          const frame = mount.querySelector('iframe');
+          if (frame) frame.classList.add('ready');
+          mount.setAttribute('aria-busy', 'false');
+        }, 980);
+      };
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        intro.classList.add('logo-replaced');
+        startWave();
+        return;
+      }
+      intro.classList.add('logo-shift');
       window.setTimeout(() => {
-        intro.remove();
-        wave.remove();
-        const frame = mount.querySelector('iframe');
-        if (frame) frame.classList.add('ready');
-        mount.setAttribute('aria-busy', 'false');
-      }, 980);
+        intro.classList.add('logo-replaced');
+        window.setTimeout(startWave, 900);
+      }, 520);
     }
 
     if (/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url || '')) {

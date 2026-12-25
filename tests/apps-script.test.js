@@ -221,8 +221,14 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   const appHtml = fs.readFileSync(path.join(__dirname, '../apps-script/App.html'), 'utf8');
   const publicHtml = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
   const logoAnimation = path.join(__dirname, '../public/assets/briefly-logo-animation.mp4');
+  const formationLogo = path.join(__dirname, '../public/assets/briefly-formation-logo.png');
   assert.ok(fs.statSync(logoAnimation).size > 0);
+  assert.ok(fs.statSync(formationLogo).size > 0);
   assert.match(publicHtml, /briefly-logo-animation\.mp4/);
+  assert.match(publicHtml, /briefly-formation-logo\.png/);
+  assert.match(publicHtml, /intro\.classList\.add\('logo-shift'\)/);
+  assert.match(publicHtml, /intro\.classList\.add\('logo-replaced'\)/);
+  assert.match(publicHtml, /intro\.classList\.add\('logo-replaced'\);\s*window\.setTimeout\(startWave, 900\)/);
   assert.match(publicHtml, /wave-cross/);
   assert.match(publicHtml, /<svg viewBox="0 0 100 100"/);
   assert.match(publicHtml, /<path d="M12 0H84C98 7 76 13 89 21/);
@@ -233,8 +239,8 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.match(publicHtml, /animation\.play\(\)\.catch\(revealApp\)/);
   assert.doesNotMatch(appHtml, /Unexpected embedding origin/);
   assert.match(appHtml, /Grandir ensemble/);
-  assert.match(appHtml, /Progression personnelle/);
-  assert.match(appHtml, /Partagez les communautés qui vous rassemblent/);
+  assert.doesNotMatch(appHtml, /Parcours de formation|Accédez aux contenus attribués|Progression personnelle|Retrouvez votre avancement|Partagez les communautés qui vous rassemblent/);
+  assert.doesNotMatch(appHtml, /class="login-highlights"|class="login-highlight"/);
   assert.match(appHtml, /<svg viewBox="0 0 24 18" aria-hidden="true"/);
   assert.match(appHtml, /class="discord-login"/);
   assert.match(appHtml, /Se connecter avec Discord/);
