@@ -298,6 +298,9 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.match(appHtml, /aria-busy/);
   assert.match(appHtml, /Attribuer à un membre/);
   assert.match(appHtml, /function renderStaffProgressionPanel/);
+  assert.match(appHtml, /disponible dans le menu « Formations »/);
+  assert.doesNotMatch(appHtml, /class="pathway-course"/);
+  assert.match(appHtml, /data-open-course="\$\{escapeHtml\(course\.id\)\}">Ouvrir la formation/);
   assert.match(appHtml, /id="request-progression"/);
   assert.match(appHtml, /name="staffStep"/);
   assert.match(appHtml, /reviewStaffProgressionRequest/);
