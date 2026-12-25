@@ -252,8 +252,12 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.doesNotMatch(appHtml, /Parcours de formation|Accédez aux contenus attribués|Progression personnelle|Retrouvez votre avancement|Partagez les communautés qui vous rassemblent/);
   assert.doesNotMatch(appHtml, /class="login-highlights"|class="login-highlight"/);
   assert.match(appHtml, /class="workspace-menu" aria-label="Navigation de l’espace"/);
-  assert.match(appHtml, /href="#workspace-overview">Accueil/);
-  assert.match(appHtml, /href="#partnership-section">Partenariats/);
+  assert.match(appHtml, /data-workspace-target="pathway" aria-current="page">Parcours Staff/);
+  assert.match(appHtml, /data-workspace-target="courses">Formations/);
+  assert.match(appHtml, /data-workspace-target="partnerships">Partenariats/);
+  assert.match(appHtml, /data-workspace-view="pathway"/);
+  assert.match(appHtml, /data-workspace-view="courses"/);
+  assert.doesNotMatch(appHtml, /<a href="#(?:workspace-overview|admin-courses|partnership-section|admin-progression|admin-tools|admin-answers)/);
   assert.match(appHtml, /admin\?`<details class="admin-menu"><summary>Administration/);
   assert.match(appHtml, /id="admin-tools"/);
   assert.match(appHtml, /id="admin-answers"/);
@@ -300,7 +304,7 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.match(appHtml, /Demandes de validation/);
   assert.match(appHtml, /\$\{renderStaffProgressionPanel\(data\.staffProgression\)\}/);
   assert.match(appHtml, /function installWorkspaceNavigation/);
-  assert.match(appHtml, /event\.preventDefault\(\);const menu=link\.closest\('details'\)/);
+  assert.match(appHtml, /section\.classList\.toggle\('is-active',section===view\)/);
   assert.doesNotMatch(appHtml, /Demander cette formation|Demande reçue|En attente de validation/);
   assert.doesNotMatch(appHtml, /location\.reload/);
   const serverCode = fs.readFileSync(path.join(__dirname, '../apps-script/Code.gs'), 'utf8');
