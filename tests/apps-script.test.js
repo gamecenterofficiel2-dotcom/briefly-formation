@@ -228,6 +228,8 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.match(publicHtml, /briefly-formation-logo\.png/);
   assert.match(publicHtml, /clip-path:inset\(40% 5% 39% 40%\)/);
   assert.match(publicHtml, /transform:translate\(26vw,-50%\)/);
+  assert.match(publicHtml, /#intro\.logo-shift video\{[^}]*opacity:1\}/);
+  assert.doesNotMatch(publicHtml, /#intro\.logo-replaced #logo-intro\{opacity:0\}/);
   assert.match(publicHtml, /intro\.classList\.add\('logo-shift'\)/);
   assert.match(publicHtml, /intro\.classList\.add\('logo-replaced'\)/);
   assert.match(publicHtml, /intro\.classList\.add\('logo-replaced'\);\s*window\.setTimeout\(startWave, 760\)/);

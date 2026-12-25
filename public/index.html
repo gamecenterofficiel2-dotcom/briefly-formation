@@ -18,7 +18,7 @@
     #intro{position:fixed;inset:0;z-index:2;display:grid;place-items:center;background:var(--cream);transition:opacity .3s ease}
     #intro video{display:block;width:min(88vw,620px);max-height:76vh;object-fit:contain;transition:transform .72s cubic-bezier(.2,.8,.2,1),opacity .48s ease}
     #formation-logo{position:absolute;top:50%;left:50%;width:min(72vw,980px);height:auto;max-height:72vh;object-fit:contain;clip-path:inset(40% 5% 39% 40%);opacity:0;transform:translate(26vw,-50%);mix-blend-mode:multiply;transition:transform .72s cubic-bezier(.2,.8,.2,1),opacity .48s ease}
-    #intro.logo-shift video{transform:translateX(-17vw) scale(.6);opacity:0}
+    #intro.logo-shift video{transform:translateX(-17vw) scale(.6);opacity:1}
     #intro.logo-replaced #formation-logo{opacity:1;transform:translate(-42%,-50%)}
     #intro.done{opacity:0;pointer-events:none}
     #wave{position:fixed;z-index:3;top:-12%;bottom:-12%;left:-145vw;width:145vw;pointer-events:none}
@@ -32,7 +32,7 @@
     @media(max-width:1100px){#intro.logo-shift video{transform:translateX(-17vw) scale(.55)}}
     @media(max-width:960px){#intro.logo-shift video{transform:translateX(-20vw) scale(.5)}}
     @media(max-width:760px){#intro video{width:88vw}#intro.logo-shift video{transform:translateX(-20vw) scale(.42)}#formation-logo{width:80vw;clip-path:inset(40% 5% 39% 40%)}#intro.logo-replaced #formation-logo{transform:translate(-42%,-50%)}}
-    @media(prefers-reduced-motion:reduce){#intro{transition:none}#intro video,#formation-logo{transition:none}#intro.logo-replaced #logo-intro{opacity:0}#wave.run{animation-duration:.01ms}}
+    @media(prefers-reduced-motion:reduce){#intro{transition:none}#intro video,#formation-logo{transition:none}#wave.run{animation-duration:.01ms}}
   </style>
   <script src="./app-config.js"></script>
 </head>
@@ -67,6 +67,7 @@
         }, 980);
       };
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        intro.classList.add('logo-shift');
         intro.classList.add('logo-replaced');
         startWave();
         return;
