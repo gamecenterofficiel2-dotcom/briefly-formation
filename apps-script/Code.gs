@@ -6,8 +6,17 @@ const TABLES_ = {
   Courses: ['id', 'payload'],
   Lessons: ['id', 'payload'],
   Progress: ['id', 'payload'],
-  Assignments: ['id', 'payload']
+  Assignments: ['id', 'payload'],
+  ProgressionRequests: ['id', 'payload']
 };
+const STAFF_TRACKS_ = {
+  staff: { label: 'Staff', next: 'senior' },
+  senior: { label: 'Staff Supérieur', next: 'cofounder' },
+  cofounder: { label: 'Co-fondateur', next: '' }
+};
+const STAFF_CATEGORIES_ = [1, 2, 3];
+const STAFF_STEPS_ = Object.keys(STAFF_TRACKS_).flatMap(track =>
+  STAFF_CATEGORIES_.map(category => track + '-' + category));
 const CODE_TTL_MS_ = 10 * 60 * 1000;
 const SESSION_TTL_MS_ = 7 * 24 * 60 * 60 * 1000;
 const OAUTH_STATE_TTL_SECONDS_ = 600;
@@ -177,10 +186,10 @@ function completeDiscordOAuth_(params) {
   const displayName = String(user.id) === adminId
     ? String(user.username)
     : String(user.global_name || user.username);
-  return createDiscordLoginSession_(String(user.id), String(user.username), displayName);
+  return createDiscordLoginSession_(String(user.id), String(user.username), displayName, member.roles);
 }
 
-function createDiscordLoginSession_(discordId, discordUsername, displayName) {
+function createDiscordLoginSession_(discordId, discordUsername, displayName, discordRoles) {
   return withLock_(() => {
     const users = readTable_('Users');
     const user = users.find(item => item.discordId === discordId) || {
@@ -189,6 +198,7 @@ function createDiscordLoginSession_(discordId, discordUsername, displayName) {
     };
     user.username = displayName;
     user.role = discordId === PropertiesService.getScriptProperties().getProperty('ADMIN_DISCORD_ID') ? 'admin' : 'user';
+    if (!user.staffProgression) user.staffProgression = staffProgressionFromRoles_(discordRoles);
     if (!users.some(item => item.id === user.id)) users.push(user);
     writeTable_('Users', users);
     const token = createSession_(user);
@@ -294,22 +304,33 @@ function verifyLogin(input) {
 
 function dashboard(token) {
   return runSafely_(() => {
-    const user = requireUser_(token);
-    const revision = getDashboardRevision_(user);
+    let user = requireUser_(token);
     const assignments = readTable_('Assignments');
     const users = readTable_('Users');
     const allCourses = readTable_('Courses');
     const allLessons = readTable_('Lessons');
     const progress = readTable_('Progress');
+    const progressionRequests = readTable_('ProgressionRequests');
+    const storedUser = users.find(item => item.id === user.id);
+    if (storedUser) {
+      user = Object.assign(user, storedUser);
+      user.role = user.discordId === PropertiesService.getScriptProperties().getProperty('ADMIN_DISCORD_ID')
+        ? 'admin'
+        : 'user';
+    }
+    const revision = getDashboardRevision_(user);
     const admin = user.role === 'admin';
+    const staffProgression = getStaffProgressionSummary_(user, allCourses, allLessons, progress, progressionRequests);
     const visibleCourses = allCourses.filter(course => admin || (
-      course.published && assignments.some(assignment =>
-        assignment.userId === user.id && assignment.courseId === course.id)
+      course.published && (course.staffStep
+        ? course.staffStep === staffProgression.stepKey
+        : assignments.some(assignment => assignment.userId === user.id && assignment.courseId === course.id))
     ));
     const courses = visibleCourses.map(course => {
       const lessons = allLessons.filter(lesson => lesson.courseId === course.id);
       const assigned = assignments.some(assignment =>
-        assignment.userId === user.id && assignment.courseId === course.id);
+        assignment.userId === user.id && assignment.courseId === course.id) ||
+        (!admin && Boolean(course.staffStep && course.staffStep === staffProgression.stepKey));
       const assignedCount = assignments.filter(assignment => assignment.courseId === course.id).length;
       const completed = progress.filter(item =>
         item.userId === user.id && item.courseId === course.id && item.completedAt).length;
@@ -345,13 +366,26 @@ function dashboard(token) {
           };
         })).slice(-100)
       : [];
+    const visibleProgressionRequests = admin
+      ? progressionRequests.filter(request => request.status === 'pending').map(request => {
+        const requestUser = users.find(item => item.id === request.userId) || {};
+        const course = allCourses.find(item => item.id === request.courseId) || {};
+        return Object.assign({}, request, {
+          username: requestUser.username || 'Compte inconnu',
+          courseTitle: course.title || 'Formation supprimée',
+          stepLabel: staffStepLabel_(request.stepKey)
+        });
+      })
+      : [];
     return {
       ok: true,
       user: publicUser_(user),
+      staffProgression,
       courses,
       assignments: admin ? visibleAssignments : visibleAssignments.filter(item => item.userId === user.id),
       members: admin ? users.filter(item => item.role !== 'admin').map(publicUser_) : [],
       writtenAnswers,
+      progressionRequests: visibleProgressionRequests,
       revision
     };
   });
@@ -362,6 +396,82 @@ function getDashboardVersion(token) {
     const user = requireUser_(token);
     return { ok: true, revision: getDashboardRevision_(user) };
   });
+}
+
+function requestStaffProgressionReview(token) {
+  return runSafely_(() => withLock_(() => {
+    const user = requireUser_(token);
+    const users = readTable_('Users');
+    const storedUser = users.find(item => item.id === user.id);
+    if (!storedUser) throw new Error('Compte introuvable.');
+    if (!storedUser.staffProgression) {
+      storedUser.staffProgression = staffProgressionFromRoles_([]);
+      writeTable_('Users', users);
+    }
+    const summary = getStaffProgressionSummary_(
+      storedUser, readTable_('Courses'), readTable_('Lessons'),
+      readTable_('Progress'), readTable_('ProgressionRequests')
+    );
+    if (summary.complete) throw new Error('Le parcours Staff est déjà terminé.');
+    if (!summary.course) throw new Error('La formation de cette étape n’est pas encore publiée.');
+    if (!summary.courseComplete) throw new Error('Terminez tous les modules de la formation avant de demander une validation.');
+    if (summary.pendingRequest) throw new Error('Votre demande de validation est déjà en attente.');
+    const request = {
+      id: Utilities.getUuid(),
+      userId: user.id,
+      courseId: summary.course.id,
+      stepKey: summary.stepKey,
+      status: 'pending',
+      createdAt: new Date().toISOString()
+    };
+    const requests = readTable_('ProgressionRequests');
+    requests.push(request);
+    writeTable_('ProgressionRequests', requests);
+    return { ok: true, message: 'Demande envoyée à l’administration pour validation.' };
+  }));
+}
+
+function reviewStaffProgressionRequest(token, requestId, decision) {
+  return runSafely_(() => withLock_(() => {
+    const admin = requireUser_(token);
+    if (admin.role !== 'admin') throw new Error('Accès réservé à l’administration.');
+    if (typeof requestId !== 'string' || !requestId || !['approved', 'rejected'].includes(decision)) {
+      throw new Error('La décision de validation est invalide.');
+    }
+    const requests = readTable_('ProgressionRequests');
+    const request = requests.find(item => item.id === requestId && item.status === 'pending');
+    if (!request) throw new Error('Cette demande est déjà traitée ou introuvable.');
+    const users = readTable_('Users');
+    const member = users.find(item => item.id === request.userId);
+    if (!member) throw new Error('Le membre associé à cette demande est introuvable.');
+    const summary = getStaffProgressionSummary_(
+      member, readTable_('Courses'), readTable_('Lessons'),
+      readTable_('Progress'), requests
+    );
+    if (summary.stepKey !== request.stepKey || !summary.courseComplete) {
+      throw new Error('La progression ou la formation a changé depuis cette demande; vérifiez le dossier du membre.');
+    }
+    request.status = decision;
+    request.decidedAt = new Date().toISOString();
+    request.decidedBy = admin.id;
+    if (decision === 'approved') {
+      const currentIndex = STAFF_STEPS_.indexOf(request.stepKey);
+      const nextStep = STAFF_STEPS_[currentIndex + 1];
+      member.staffProgression = nextStep
+        ? staffProgressionFromStep_(nextStep)
+        : { track: 'cofounder', category: 3, complete: true, updatedAt: request.decidedAt };
+      writeTable_('Users', users);
+      readTable_('Sessions').filter(session => session.userId === member.id && session.expiresAt > Date.now())
+        .forEach(session => cacheSession_(session, member));
+    }
+    writeTable_('ProgressionRequests', requests);
+    return {
+      ok: true,
+      message: decision === 'approved'
+        ? 'Étape validée. Le parcours du membre a été mis à jour; les rôles Discord restent à gérer séparément.'
+        : 'Demande refusée. Le membre pourra demander une nouvelle validation après avoir terminé la formation.'
+    };
+  }));
 }
 
 function createPartnershipPost(token, input) {
@@ -479,6 +589,7 @@ function assignCourse(token, userId, courseId) {
     if (!member) throw new Error('Membre introuvable. Il doit d’abord s’être connecté avec Discord.');
     const course = readTable_('Courses').find(item => item.id === courseId && item.published);
     if (!course) throw new Error('Publiez la formation avant de l’attribuer.');
+    if (course.staffStep) throw new Error('Cette formation fait partie du parcours Staff et se débloque selon la progression du membre.');
     const assignments = readTable_('Assignments');
     if (assignments.some(item => item.userId === userId && item.courseId === courseId)) {
       throw new Error('Cette formation est déjà attribuée à ce membre.');
@@ -531,6 +642,7 @@ function deleteCourse(token, courseId) {
     writeTable_('Lessons', remainingLessons);
     writeTable_('Assignments', readTable_('Assignments').filter(item => item.courseId !== courseId));
     writeTable_('Progress', readTable_('Progress').filter(item => item.courseId !== courseId));
+    writeTable_('ProgressionRequests', readTable_('ProgressionRequests').filter(item => item.courseId !== courseId));
     return { ok: true, message: 'Formation supprimée avec ses attributions et sa progression.' };
   }));
 }
@@ -542,6 +654,10 @@ function saveCourse(token, input) {
     if (!input || typeof input !== 'object') throw new Error('Les informations de la formation sont invalides.');
     const title = cleanText_(input.title, 100);
     const description = cleanText_(input.description, 1000);
+    const staffStep = typeof input.staffStep === 'string' ? input.staffStep : '';
+    if (staffStep && !STAFF_STEPS_.includes(staffStep)) {
+      throw new Error('Sélectionnez une étape valide du parcours Staff.');
+    }
     if (title.length < 3) throw new Error('Le titre doit contenir au moins 3 caractères.');
     if (!Array.isArray(input.lessons) || input.lessons.length < 1 || input.lessons.length > 60) {
       throw new Error('Une formation doit contenir entre 1 et 60 modules.');
@@ -550,6 +666,10 @@ function saveCourse(token, input) {
     const courses = readTable_('Courses');
     const existing = input.courseId ? courses.find(item => item.id === input.courseId) : null;
     if (input.courseId && !existing) throw new Error('Cette formation est introuvable.');
+    if (staffStep && input.published === true && courses.some(item =>
+      item.id !== (existing && existing.id) && item.staffStep === staffStep && item.published)) {
+      throw new Error('Une formation publiée est déjà associée à cette étape du parcours Staff.');
+    }
     const courseId = existing ? existing.id : Utilities.getUuid();
     const oldLessons = readTable_('Lessons').filter(lesson => lesson.courseId === courseId);
     const lessons = input.lessons.map((lesson, index) => validateLesson_(lesson, courseId, index, oldLessons));
@@ -561,6 +681,7 @@ function saveCourse(token, input) {
     course.title = title;
     course.description = description;
     course.published = input.published === true;
+    course.staffStep = staffStep;
     course.updatedAt = new Date().toISOString();
     course.createdBy = user.id;
     if (!existing) courses.push(course);
@@ -598,6 +719,10 @@ function setCoursePublished(token, courseId, published) {
     const courses = readTable_('Courses');
     const course = courses.find(item => item.id === courseId);
     if (!course) throw new Error('Formation introuvable.');
+    if (published === true && course.staffStep && courses.some(item =>
+      item.id !== course.id && item.staffStep === course.staffStep && item.published)) {
+      throw new Error('Une formation publiée est déjà associée à cette étape du parcours Staff.');
+    }
     course.published = published === true;
     course.updatedAt = new Date().toISOString();
     writeTable_('Courses', courses);
@@ -718,7 +843,11 @@ function getCourse(token, courseId) {
     const admin = user.role === 'admin';
     const assigned = readTable_('Assignments').some(assignment =>
       assignment.userId === user.id && assignment.courseId === courseId);
-    if (!admin && (!course.published || !assigned)) throw new Error('Cette formation n’a pas été attribuée à votre compte.');
+    const progression = staffProgression_(user);
+    const progressionCourse = course.staffStep && course.staffStep === staffStepKey_(progression);
+    if (!admin && (!course.published || (course.staffStep ? !progressionCourse : !assigned))) {
+      throw new Error('Cette formation n’est pas encore accessible dans votre parcours.');
+    }
     const progress = readTable_('Progress').filter(item => item.userId === user.id && item.courseId === courseId);
     const lessons = readTable_('Lessons')
       .filter(lesson => lesson.courseId === courseId)
@@ -911,8 +1040,11 @@ function requireEnrolledLesson_(user, lessonId) {
   if (!lesson) throw new Error('Module introuvable.');
   const course = readTable_('Courses').find(item => item.id === lesson.courseId);
   if (!course) throw new Error('Formation introuvable.');
-  if (user.role !== 'admin' && (!course.published || !readTable_('Assignments').some(assignment =>
-    assignment.userId === user.id && assignment.courseId === course.id))) {
+  const progressionCourse = course.staffStep && course.staffStep === staffStepKey_(staffProgression_(user));
+  if (user.role !== 'admin' && (!course.published || (course.staffStep
+    ? !progressionCourse
+    : !readTable_('Assignments').some(assignment =>
+      assignment.userId === user.id && assignment.courseId === course.id)))) {
     throw new Error('Cette formation n’a pas été attribuée à votre compte.');
   }
   return lesson;
@@ -1033,6 +1165,7 @@ function logout(token) {
   return runSafely_(() => withLock_(() => {
     const hash = sessionHash_(String(token || ''));
     CacheService.getScriptCache().remove('session-auth:' + hash);
+    CacheService.getScriptCache().remove('session-auth:v2:' + hash);
     writeTable_('Sessions', readTable_('Sessions').filter(item => item.tokenHash !== hash));
     return { ok: true };
   }));
@@ -1102,7 +1235,7 @@ function requireUser_(token) {
   if (typeof token !== 'string' || token.length < 40 || token.length > 100) throw new Error('Connexion requise.');
   const hash = sessionHash_(token);
   const cache = CacheService.getScriptCache();
-  const cacheKey = 'session-auth:' + hash;
+  const cacheKey = 'session-auth:v2:' + hash;
   const cached = cache.get(cacheKey);
   if (cached) {
     const entry = JSON.parse(cached);
@@ -1126,7 +1259,17 @@ function requireUser_(token) {
 }
 
 function publicUser_(user) {
-  return { id: user.id, username: user.username, role: user.role };
+  const progression = staffProgression_(user);
+  return {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+    staffProgression: {
+      track: progression.track,
+      category: progression.category,
+      complete: progression.complete
+    }
+  };
 }
 
 function readTable_(name) {
@@ -1166,7 +1309,14 @@ function writeTable_(name, items) {
   cacheTable_(CacheService.getScriptCache(), TABLE_CACHE_PREFIX_ + name + ':' + revisionValue_('table:' + name), items);
   if (name === 'Courses' || name === 'Lessons') bumpRevision_('catalog');
   if (name === 'Assignments') bumpRevision_('assignments');
-  if (name === 'Users') bumpRevision_('members');
+  if (name === 'Users') {
+    bumpRevision_('members');
+    new Set(items.map(item => item.id).filter(Boolean)).forEach(userId => bumpRevision_('progression:' + userId));
+  }
+  if (name === 'ProgressionRequests') {
+    bumpRevision_('progression-requests');
+    new Set(items.map(item => item.userId).filter(Boolean)).forEach(userId => bumpRevision_('progression:' + userId));
+  }
   if (name === 'Progress') {
     bumpRevision_('admin-progress');
     new Set(items.map(item => item.userId).filter(Boolean)).forEach(userId => bumpRevision_('progress:' + userId));
@@ -1185,7 +1335,8 @@ function getDashboardRevision_(user) {
     revisionValue_('catalog'),
     revisionValue_('assignments'),
     user.role === 'admin' ? revisionValue_('members') : '0',
-    revisionValue_(progressKey)
+    revisionValue_(progressKey),
+    revisionValue_(user.role === 'admin' ? 'progression-requests' : 'progression:' + user.id)
   ].join(':');
 }
 
@@ -1201,14 +1352,114 @@ function cacheSession_(session, user) {
   const remainingSeconds = Math.ceil((session.expiresAt - Date.now()) / 1000);
   if (remainingSeconds <= 0) return;
   CacheService.getScriptCache().put(
-    'session-auth:' + session.tokenHash,
+    'session-auth:v2:' + session.tokenHash,
     JSON.stringify({ expiresAt: session.expiresAt, user: publicUserForCache_(user) }),
     Math.min(CACHE_TTL_SECONDS_, remainingSeconds)
   );
 }
 
 function publicUserForCache_(user) {
-  return { id: user.id, username: user.username, discordId: user.discordId, role: user.role };
+  return {
+    id: user.id,
+    username: user.username,
+    discordId: user.discordId,
+    role: user.role,
+    staffProgression: staffProgression_(user)
+  };
+}
+
+function staffProgressionFromRoles_(roles) {
+  const props = PropertiesService.getScriptProperties();
+  const roleIds = Array.isArray(roles) ? roles : [];
+  if (props.getProperty('DISCORD_COFOUNDER_ROLE_ID') &&
+      roleIds.includes(props.getProperty('DISCORD_COFOUNDER_ROLE_ID'))) {
+    return staffProgressionFromStep_('cofounder-1');
+  }
+  if (props.getProperty('DISCORD_SENIOR_STAFF_ROLE_ID') &&
+      roleIds.includes(props.getProperty('DISCORD_SENIOR_STAFF_ROLE_ID'))) {
+    return staffProgressionFromStep_('senior-1');
+  }
+  return staffProgressionFromStep_('staff-1');
+}
+
+function staffProgressionFromStep_(stepKey) {
+  const match = /^(staff|senior|cofounder)-([123])$/.exec(String(stepKey || ''));
+  if (!match) return { track: 'staff', category: 1, complete: false };
+  return {
+    track: match[1],
+    category: Number(match[2]),
+    complete: false,
+    updatedAt: new Date().toISOString()
+  };
+}
+
+function staffProgression_(user) {
+  const progression = user && user.staffProgression;
+  if (!progression || !STAFF_TRACKS_[progression.track] ||
+      !STAFF_CATEGORIES_.includes(Number(progression.category))) {
+    return staffProgressionFromStep_('staff-1');
+  }
+  return {
+    track: progression.track,
+    category: Number(progression.category),
+    complete: progression.complete === true,
+    updatedAt: progression.updatedAt || ''
+  };
+}
+
+function staffStepKey_(progression) {
+  return progression && !progression.complete
+    ? progression.track + '-' + progression.category
+    : '';
+}
+
+function staffStepLabel_(stepKey) {
+  const match = /^(staff|senior|cofounder)-([123])$/.exec(String(stepKey || ''));
+  if (!match) return 'Étape inconnue';
+  return STAFF_TRACKS_[match[1]].label + ' · Catégorie ' + match[2];
+}
+
+function getStaffProgressionSummary_(user, courses, lessons, progress, requests) {
+  const progression = staffProgression_(user);
+  const stepKey = staffStepKey_(progression);
+  const course = stepKey
+    ? courses.find(item => item.staffStep === stepKey && item.published) || null
+    : null;
+  const courseLessons = course
+    ? lessons.filter(item => item.courseId === course.id).sort((a, b) => a.order - b.order)
+    : [];
+  const completedLessons = courseLessons.filter(lesson =>
+    progress.some(item => item.userId === user.id && item.lessonId === lesson.id && item.completedAt)).length;
+  const pendingRequest = requests.find(item =>
+    item.userId === user.id && item.stepKey === stepKey && item.status === 'pending') || null;
+  const currentIndex = stepKey ? STAFF_STEPS_.indexOf(stepKey) : STAFF_STEPS_.length;
+  return {
+    track: progression.track,
+    trackLabel: progression.complete ? 'Parcours terminé' : STAFF_TRACKS_[progression.track].label,
+    category: progression.category,
+    complete: progression.complete,
+    stepKey,
+    stepLabel: progression.complete ? 'Toutes les étapes validées' : staffStepLabel_(stepKey),
+    currentIndex,
+    steps: STAFF_STEPS_.map((key, index) => ({
+      key,
+      label: staffStepLabel_(key),
+      status: index < currentIndex ? 'completed' : index === currentIndex ? 'current' : 'upcoming'
+    })),
+    course: course ? {
+      id: course.id,
+      title: course.title,
+      description: course.description || '',
+      lessonCount: courseLessons.length
+    } : null,
+    completedLessons,
+    courseComplete: Boolean(courseLessons.length && completedLessons === courseLessons.length),
+    pendingRequest: pendingRequest ? {
+      id: pendingRequest.id,
+      status: pendingRequest.status,
+      createdAt: pendingRequest.createdAt
+    } : null
+  };
 }
 
 function getSheet_(name) {

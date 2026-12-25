@@ -251,6 +251,12 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.match(appHtml, /Grandir ensemble/);
   assert.doesNotMatch(appHtml, /Parcours de formation|Accédez aux contenus attribués|Progression personnelle|Retrouvez votre avancement|Partagez les communautés qui vous rassemblent/);
   assert.doesNotMatch(appHtml, /class="login-highlights"|class="login-highlight"/);
+  assert.match(appHtml, /class="workspace-menu" aria-label="Navigation de l’espace"/);
+  assert.match(appHtml, /href="#workspace-overview">Accueil/);
+  assert.match(appHtml, /href="#partnership-section">Partenariats/);
+  assert.match(appHtml, /admin\?`<details class="admin-menu"><summary>Administration/);
+  assert.match(appHtml, /id="admin-tools"/);
+  assert.match(appHtml, /id="admin-answers"/);
   assert.match(appHtml, /<svg viewBox="0 0 24 18" aria-hidden="true"/);
   assert.match(appHtml, /class="discord-login"/);
   assert.match(appHtml, /Se connecter avec Discord/);
@@ -287,6 +293,11 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.match(appHtml, /withButtonBusy/);
   assert.match(appHtml, /aria-busy/);
   assert.match(appHtml, /Attribuer à un membre/);
+  assert.match(appHtml, /function renderStaffProgressionPanel/);
+  assert.match(appHtml, /id="request-progression"/);
+  assert.match(appHtml, /name="staffStep"/);
+  assert.match(appHtml, /reviewStaffProgressionRequest/);
+  assert.match(appHtml, /Demandes de validation/);
   assert.doesNotMatch(appHtml, /Demander cette formation|Demande reçue|En attente de validation/);
   assert.doesNotMatch(appHtml, /location\.reload/);
   const serverCode = fs.readFileSync(path.join(__dirname, '../apps-script/Code.gs'), 'utf8');
@@ -571,6 +582,72 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.equal(driveFiles.get(video.fileId).trashed, true);
   assert.equal(driveFiles.get(presentation.fileId).trashed, true);
 
+  const firstStep = context.saveCourse(adminChallenge.token, {
+    title: 'Parcours Staff · Catégorie 1',
+    description: 'Formation liée à la première étape.',
+    published: true,
+    staffStep: 'staff-1',
+    lessons: [{ type: 'text', title: 'Accueil', content: '<p>Bienvenue.</p>' }]
+  });
+  assert.equal(firstStep.ok, true, firstStep.error);
+  const firstStepCourseId = firstStep.course.id;
+  const duplicateStepDraft = context.saveCourse(adminChallenge.token, {
+    title: 'Autre formation Catégorie 1',
+    published: false,
+    staffStep: 'staff-1',
+    lessons: [{ type: 'text', title: 'Accueil', content: '<p>Autre contenu.</p>' }]
+  });
+  assert.equal(duplicateStepDraft.ok, true, duplicateStepDraft.error);
+  assert.equal(context.setCoursePublished(adminChallenge.token, duplicateStepDraft.course.id, true).ok, false);
+  assert.equal(context.deleteCourse(adminChallenge.token, duplicateStepDraft.course.id).ok, true);
+  assert.equal(context.dashboard(verified.token).staffProgression.stepKey, 'staff-1');
+  assert.equal(context.dashboard(verified.token).courses.some(course => course.id === firstStepCourseId), true);
+  assert.equal(context.assignCourse(adminChallenge.token, verified.user.id, firstStepCourseId).ok, false);
+  const firstStepCourse = context.getCourse(verified.token, firstStepCourseId);
+  assert.equal(firstStepCourse.ok, true);
+  assert.equal(context.completeLesson(verified.token, firstStepCourse.lessons[0].id).ok, true);
+  const firstReview = context.requestStaffProgressionReview(verified.token);
+  assert.equal(firstReview.ok, true, firstReview.error);
+  const pendingRequest = context.dashboard(adminChallenge.token).progressionRequests[0];
+  assert.equal(pendingRequest.username, 'Staff Member');
+  assert.equal(pendingRequest.stepLabel, 'Staff · Catégorie 1');
+  assert.equal(context.reviewStaffProgressionRequest(adminChallenge.token, pendingRequest.id, 'approved').ok, true);
+  assert.equal(context.dashboard(verified.token).staffProgression.stepKey, 'staff-2');
+  assert.equal(context.getCourse(verified.token, firstStepCourseId).ok, false);
+
+  const secondStep = context.saveCourse(adminChallenge.token, {
+    title: 'Parcours Staff · Catégorie 2',
+    published: true,
+    staffStep: 'staff-2',
+    lessons: [{ type: 'text', title: 'Accueil', content: '<p>Étape suivante.</p>' }]
+  });
+  assert.equal(secondStep.ok, true, secondStep.error);
+  const secondStepCourse = context.getCourse(verified.token, secondStep.course.id);
+  assert.equal(secondStepCourse.ok, true);
+  assert.equal(context.completeLesson(verified.token, secondStepCourse.lessons[0].id).ok, true);
+  const secondReview = context.requestStaffProgressionReview(verified.token);
+  assert.equal(secondReview.ok, true, secondReview.error);
+  const secondRequest = context.dashboard(adminChallenge.token).progressionRequests[0];
+  assert.equal(context.reviewStaffProgressionRequest(adminChallenge.token, secondRequest.id, 'rejected').ok, true);
+  assert.equal(context.dashboard(verified.token).staffProgression.stepKey, 'staff-2');
+  assert.equal(context.requestStaffProgressionReview(verified.token).ok, true);
+  const retryRequest = context.dashboard(adminChallenge.token).progressionRequests[0];
+  assert.equal(context.reviewStaffProgressionRequest(adminChallenge.token, retryRequest.id, 'approved').ok, true);
+  assert.equal(context.dashboard(verified.token).staffProgression.stepKey, 'staff-3');
+  assert.equal(context.deleteCourse(adminChallenge.token, firstStepCourseId).ok, true);
+  assert.equal(context.deleteCourse(adminChallenge.token, secondStep.course.id).ok, true);
+
+  const seniorStaffRoleId = '1586063834806747328';
+  properties.set('DISCORD_SENIOR_STAFF_ROLE_ID', seniorStaffRoleId);
+  memberRoles = [staffRoleId, seniorStaffRoleId];
+  oauthUser = { id: '623456789012345678', username: 'seniorstaff', global_name: 'Senior Staff' };
+  const seniorStart = context.beginDiscordOAuth();
+  context.doGet({ parameter: { oauth: 'callback', state: seniorStart.state, code: 'senior-staff-code' } });
+  const seniorMember = context.getDiscordOAuthResult(seniorStart.state);
+  assert.equal(seniorMember.ok, true, seniorMember.error);
+  assert.equal(context.dashboard(seniorMember.token).staffProgression.stepKey, 'senior-1');
+  assert.equal(context.logout(seniorMember.token).ok, true);
+
   memberRoles = [];
   const noStaffStart = context.beginDiscordOAuth();
   context.doGet({ parameter: { oauth: 'callback', state: noStaffStart.state, code: 'no-staff-code' } });
@@ -592,7 +669,8 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   userRecords.find(user => user.discordId === oauthUser.id).role = 'admin';
   context.writeTable_('Users', userRecords);
   assert.equal(context.dashboard(impostor.token).user.role, 'user');
-  assert.equal(context.setCoursePublished(impostor.token, courseId, false).ok, false);
+  const impostorPublish = context.setCoursePublished(impostor.token, courseId, false);
+  assert.equal(impostorPublish.ok, false, JSON.stringify(impostorPublish));
 
   assert.equal(context.logout(verified.token).ok, true);
   assert.equal(context.dashboard(verified.token).ok, false);
