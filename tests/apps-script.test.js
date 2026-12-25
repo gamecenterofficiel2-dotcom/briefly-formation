@@ -226,9 +226,11 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.ok(fs.statSync(formationLogo).size > 0);
   assert.match(publicHtml, /briefly-logo-animation\.mp4/);
   assert.match(publicHtml, /briefly-formation-logo\.png/);
+  assert.match(publicHtml, /clip-path:inset\(40% 5% 39% 40%\)/);
+  assert.match(publicHtml, /transform:translate\(26vw,-50%\)/);
   assert.match(publicHtml, /intro\.classList\.add\('logo-shift'\)/);
   assert.match(publicHtml, /intro\.classList\.add\('logo-replaced'\)/);
-  assert.match(publicHtml, /intro\.classList\.add\('logo-replaced'\);\s*window\.setTimeout\(startWave, 900\)/);
+  assert.match(publicHtml, /intro\.classList\.add\('logo-replaced'\);\s*window\.setTimeout\(startWave, 760\)/);
   assert.match(publicHtml, /wave-cross/);
   assert.match(publicHtml, /<svg viewBox="0 0 100 100"/);
   assert.match(publicHtml, /<path d="M12 0H84C98 7 76 13 89 21/);
