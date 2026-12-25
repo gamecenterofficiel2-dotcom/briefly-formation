@@ -226,6 +226,9 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.ok(fs.statSync(formationLogo).size > 0);
   assert.match(publicHtml, /briefly-logo-animation\.mp4/);
   assert.match(publicHtml, /briefly-formation-logo\.png/);
+  assert.match(publicHtml, /id="brand-lockup"/);
+  assert.match(publicHtml, /@keyframes logo-rides-wave\{to\{transform:translateX\(190vw\);opacity:0\}\}/);
+  assert.match(publicHtml, /intro\.classList\.add\('logo-carried'\)/);
   assert.match(publicHtml, /clip-path:inset\(40% 5% 39% 40%\)/);
   assert.match(publicHtml, /transform:translate\(26vw,-50%\)/);
   assert.match(publicHtml, /#intro\.logo-shift video\{[^}]*opacity:1\}/);

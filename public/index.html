@@ -16,16 +16,19 @@
     .frame{display:block;width:100%;height:100%;border:0;background:var(--cream);opacity:0;transition:opacity .25s ease}
     .frame.ready{opacity:1}
     #intro{position:fixed;inset:0;z-index:2;display:grid;place-items:center;background:var(--cream);transition:opacity .3s ease}
+    #brand-lockup{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
     #intro video{display:block;width:min(88vw,620px);max-height:76vh;object-fit:contain;transition:transform .72s cubic-bezier(.2,.8,.2,1),opacity .48s ease}
     #formation-logo{position:absolute;top:50%;left:50%;width:min(72vw,980px);height:auto;max-height:72vh;object-fit:contain;clip-path:inset(40% 5% 39% 40%);opacity:0;transform:translate(26vw,-50%);mix-blend-mode:multiply;transition:transform .72s cubic-bezier(.2,.8,.2,1),opacity .48s ease}
     #intro.logo-shift video{transform:translateX(-17vw) scale(.6);opacity:1}
     #intro.logo-replaced #formation-logo{opacity:1;transform:translate(-42%,-50%)}
+    #intro.logo-carried #brand-lockup{animation:logo-rides-wave .75s cubic-bezier(.45,.05,.8,.5) .18s forwards}
     #intro.done{opacity:0;pointer-events:none}
     #wave{position:fixed;z-index:3;top:-12%;bottom:-12%;left:-145vw;width:145vw;pointer-events:none}
     #wave svg{display:block;width:100%;height:100%;overflow:visible}
     #wave path{fill:var(--navy)}
     #wave.run{animation:wave-cross .95s cubic-bezier(.72,0,.24,1) forwards}
     @keyframes wave-cross{to{transform:translateX(260vw)}}
+    @keyframes logo-rides-wave{to{transform:translateX(190vw);opacity:0}}
     .setup{position:fixed;inset:0;display:grid;place-content:center;padding:28px;background:var(--cream);text-align:center;color:var(--navy)}
     .setup p{max-width:520px;line-height:1.7;color:#657188}
     .setup code{padding:3px 6px;border-radius:4px;background:#fff}
@@ -39,10 +42,12 @@
 <body>
   <div id="mount" aria-busy="true"></div>
   <div id="intro" aria-label="Animation du logo Briefly Formation">
-    <video id="logo-intro" autoplay muted playsinline preload="auto">
-      <source src="./assets/briefly-logo-animation.mp4" type="video/mp4">
-    </video>
-    <img id="formation-logo" src="./assets/briefly-formation-logo.png" alt="">
+    <div id="brand-lockup">
+      <video id="logo-intro" autoplay muted playsinline preload="auto">
+        <source src="./assets/briefly-logo-animation.mp4" type="video/mp4">
+      </video>
+      <img id="formation-logo" src="./assets/briefly-formation-logo.png" alt="">
+    </div>
   </div>
   <div id="wave" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false"><path d="M12 0H84C98 7 76 13 89 21S100 31 84 39 75 50 91 57 99 68 82 75 76 88 90 94 84 100 84 100H14C4 94 22 87 11 80S1 69 14 60 23 50 10 42 2 30 16 22 6 8 12 0Z"></path></svg></div>
   <script>
@@ -68,6 +73,7 @@
           mount.setAttribute('aria-busy', 'false');
         };
         wave.addEventListener('animationend', finishTransition, { once: true });
+        intro.classList.add('logo-carried');
         wave.classList.add('run');
         window.setTimeout(finishTransition, 1100);
       };
