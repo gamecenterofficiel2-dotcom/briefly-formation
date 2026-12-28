@@ -156,7 +156,7 @@
     function saveSessionToken(value){try{localStorage.setItem('briefly-token',value);}catch(error){}try{sessionStorage.setItem('briefly-token',value);}catch(error){}}
     function clearSessionToken(){try{localStorage.removeItem('briefly-token');}catch(error){}try{sessionStorage.removeItem('briefly-token');}catch(error){}}
     let config = { discordReady:false, developmentCodes:false, partnershipReady:false, partnershipRoles:[] }, token = savedSessionToken(), pendingDiscordUsername = '', courseDraft = null, currentVideoUrl = '', activeAssetLessonId = '', currentView = 'login', currentCourseId = '', activeLessonIndex = 0, observedRevision = '', pollInFlight = false, syncErrorShown = false, presentationIndexes = {}, presentationRequest = 0, videoRequest = 0;
-    const STAFF_STEP_OPTIONS=[['','Formation libre'],['staff-1','Staff · Catégorie 1'],['staff-2','Staff · Catégorie 2'],['staff-3','Staff · Catégorie 3'],['senior-1','Super Staff · Catégorie 1'],['senior-2','Super Staff · Catégorie 2'],['senior-3','Super Staff · Catégorie 3'],['cofounder-1','Co-fondateur · Catégorie 1'],['cofounder-2','Co-fondateur · Catégorie 2'],['cofounder-3','Co-fondateur · Catégorie 3']];
+    const STAFF_STEP_OPTIONS=[['','Formation libre'],['training-1','Staff en formation · Catégorie 1'],['staff-1','Staff · Catégorie 1'],['staff-2','Staff · Catégorie 2'],['staff-3','Staff · Catégorie 3'],['senior-1','Super Staff · Catégorie 1'],['senior-2','Super Staff · Catégorie 2'],['senior-3','Super Staff · Catégorie 3'],['cofounder-1','Co-fondateur · Catégorie 1'],['cofounder-2','Co-fondateur · Catégorie 2'],['cofounder-3','Co-fondateur · Catégorie 3']];
     function staffStepLabel(step){return (STAFF_STEP_OPTIONS.find(([value])=>value===step)||[])[1]||'';}
     function renderStaffCourseSetupNotice(missingSteps,staffPlan){
       if(!missingSteps.length && (!staffPlan||!staffPlan.length))return'';
@@ -164,7 +164,7 @@
       const planRows=staffPlan?staffPlan.map(step=>`<li><strong>${escapeHtml(step.label)}</strong>${step.courses.length?` : ${step.courses.map(course=>escapeHtml(`${course.order}. ${course.title}${course.roles.length?' — '+course.roles.join(', ') : ' — Tous les rôles Staff'}`)).join(' · ')}`:' : aucune formation publiée'}</li>`).join(''):'';
       return `<section class="notice staff-course-setup" role="alert" aria-labelledby="staff-course-setup-title">
         <strong id="staff-course-setup-title">Le parcours Staff n’est pas encore entièrement configuré</strong>
-        <p>${configuredCount}/9 catégories ont au moins une formation publiée. Créez les étapes manquantes et vérifiez les rôles ainsi que l’ordre d’exécution dans l’Atelier de formation.</p>
+        <p>${configuredCount}/10 étapes ont au moins une formation publiée. Créez les étapes manquantes et vérifiez les rôles ainsi que l’ordre d’exécution dans l’Atelier de formation.</p>
         <ul>${planRows}</ul>
         <button class="quiet" type="button" data-workspace-target="admin-tools">Ouvrir l’Atelier de formation</button>
       </section>`;
@@ -182,18 +182,19 @@
         ?`<img src="${escapeHtml(user.avatarUrl)}" alt="" referrerpolicy="no-referrer">`
         :`<span aria-hidden="true">${escapeHtml(initial)}</span>`;
       const groups=[
-        {name:'Staff',description:'Tes premiers pas dans l’équipe',steps:steps.slice(0,3)},
-        {name:'Super Staff',description:'Prendre plus de responsabilités',steps:steps.slice(3,6)},
-        {name:'Co-fondateur',description:'Le dernier niveau du parcours',steps:steps.slice(6,9)}
+        {name:'Staff en formation',description:'Réussir avant de devenir Staff',steps:steps.slice(0,1)},
+        {name:'Staff',description:'Tes premiers pas dans l’équipe',steps:steps.slice(1,4)},
+        {name:'Super Staff',description:'Prendre plus de responsabilités',steps:steps.slice(4,7)},
+        {name:'Co-fondateur',description:'Le dernier niveau du parcours',steps:steps.slice(7,10)}
       ];
       const stepCards=groups.map((group,groupIndex)=>{
-        const groupStart=groupIndex*3;
-        const groupComplete=progression.complete||index>=groupStart+3;
-        const groupCurrent=!progression.complete&&index>=groupStart&&index<groupStart+3;
+        const groupStart=steps.indexOf(group.steps[0]);
+        const groupComplete=progression.complete||index>=groupStart+group.steps.length;
+        const groupCurrent=!progression.complete&&index>=groupStart&&index<groupStart+group.steps.length;
         return `<section class="pathway-group ${groupComplete?'is-complete':groupCurrent?'is-current':''}" aria-label="${escapeHtml(group.name)}">
         <div class="pathway-group-heading"><span class="pathway-group-index">${groupComplete?'✓':`0${groupIndex+1}`}</span><div><h3>${escapeHtml(group.name)}</h3><p>${escapeHtml(group.description)}</p></div></div>
         <div class="pathway-group-steps">${group.steps.map((_,stepIndex)=>{
-          const position=groupIndex*3+stepIndex;
+          const position=groupStart+stepIndex;
           const complete=progression.complete||position<index;
           const current=!progression.complete&&position===index;
           const state=complete?'Terminée':current?(request?'En attente de validation':'À faire maintenant'):'À venir';
@@ -221,14 +222,14 @@
               <span class="pathway-state">${escapeHtml(currentLabel)}</span>
             </div>
             <div class="pathway-progress">
-              <div class="pathway-progress-label"><span>Ton avancement</span><strong>${progression.complete?'9/9 catégories terminées':`${completedCount}/9 catégories terminées`}</strong></div>
+              <div class="pathway-progress-label"><span>Ton avancement</span><strong>${progression.complete?'10/10 étapes terminées':`${completedCount}/10 étapes terminées`}</strong></div>
               <div class="pathway-progress-track" role="progressbar" aria-label="Progression du parcours Staff" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${completedCount}"><div class="pathway-progress-fill" style="width:${progressWidth}%"></div></div>
             </div>
           </div>
           <figure class="pathway-guide"><img src="https://gamecenterofficiel2-dotcom.github.io/briefly-formation/assets/briefly-mascot-guide.jpg" alt=""></figure>
         </div>
         <div class="pathway-section-title"><h3>Les étapes de ton parcours</h3><p>Terminée · déjà validée &nbsp;|&nbsp; À faire maintenant · ta catégorie &nbsp;|&nbsp; À venir · les suivantes</p></div>
-        <div class="pathway-steps" aria-label="Les neuf étapes du parcours Staff">${stepCards}</div>
+        <div class="pathway-steps" aria-label="Les étapes du parcours Staff">${stepCards}</div>
       </section>`;
     }
     function renderProgressionRequests(requests){return `<section class="panel wide workspace-view" data-workspace-view="admin-progression" id="admin-progression"><h2>Demandes de validation</h2><p class="panel-intro">Vérifiez les formations terminées avant de faire avancer un membre dans son parcours.</p>${requests.length?requests.map(request=>`<article class="request admin-progress-request"><div class="request-top"><div><span class="badge">À EXAMINER</span><h3>${escapeHtml(request.username)} · ${escapeHtml(request.stepLabel||staffStepLabel(request.stepKey))}</h3></div><span class="course-meta">${new Date(request.createdAt).toLocaleDateString('fr-FR')}</span></div><p>${escapeHtml(request.courseTitle)}</p><div class="admin-progress-actions"><button class="btn" data-review-progression="${escapeHtml(request.id)}" data-decision="approved">Valider l’étape</button><button class="quiet" data-review-progression="${escapeHtml(request.id)}" data-decision="rejected">Refuser</button></div></article>`).join(''):'<div class="empty">Aucune demande de validation en attente.</div>'}</section>`;}

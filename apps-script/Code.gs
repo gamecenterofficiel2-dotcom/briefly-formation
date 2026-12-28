@@ -10,13 +10,16 @@ const TABLES_ = {
   ProgressionRequests: ['id', 'payload']
 };
 const STAFF_TRACKS_ = {
+  training: { label: 'Staff en formation', next: 'staff' },
   staff: { label: 'Staff', next: 'senior' },
   senior: { label: 'Super Staff', next: 'cofounder' },
   cofounder: { label: 'Co-fondateur', next: '' }
 };
 const STAFF_CATEGORIES_ = [1, 2, 3];
-const STAFF_STEPS_ = Object.keys(STAFF_TRACKS_).flatMap(track =>
-  STAFF_CATEGORIES_.map(category => track + '-' + category));
+const STAFF_STEPS_ = ['training-1'].concat(
+  ['staff', 'senior', 'cofounder'].flatMap(track =>
+    STAFF_CATEGORIES_.map(category => track + '-' + category))
+);
 const CODE_TTL_MS_ = 10 * 60 * 1000;
 const SESSION_TTL_MS_ = 7 * 24 * 60 * 60 * 1000;
 const OAUTH_STATE_TTL_SECONDS_ = 600;
@@ -42,7 +45,8 @@ function setupBrieflyFormation() {
   const props = PropertiesService.getScriptProperties();
   const required = [
     'SPREADSHEET_ID', 'ADMIN_DISCORD_ID', 'SESSION_SECRET',
-    'DISCORD_GUILD_ID', 'DISCORD_STAFF_ROLE_ID', 'DISCORD_CLIENT_ID', 'DISCORD_CLIENT_SECRET'
+    'DISCORD_GUILD_ID', 'DISCORD_STAFF_ROLE_ID', 'DISCORD_STAFF_TRAINING_ROLE_ID',
+    'DISCORD_CLIENT_ID', 'DISCORD_CLIENT_SECRET'
   ];
   const missing = required.filter(key => !props.getProperty(key));
   if (missing.length) throw new Error('Configurez les propriétés de script requises : ' + missing.join(', '));
@@ -1436,6 +1440,8 @@ function publicUserForCache_(user) {
 function staffProgressionFromRoles_(roles) {
   const props = PropertiesService.getScriptProperties();
   const roleIds = Array.isArray(roles) ? roles : [];
+  const staffRoleId = props.getProperty('DISCORD_STAFF_ROLE_ID');
+  const trainingRoleId = props.getProperty('DISCORD_STAFF_TRAINING_ROLE_ID');
   if (props.getProperty('DISCORD_COFOUNDER_ROLE_ID') &&
       roleIds.includes(props.getProperty('DISCORD_COFOUNDER_ROLE_ID'))) {
     return staffProgressionFromStep_('cofounder-1');
@@ -1444,10 +1450,17 @@ function staffProgressionFromRoles_(roles) {
       roleIds.includes(props.getProperty('DISCORD_SENIOR_STAFF_ROLE_ID'))) {
     return staffProgressionFromStep_('senior-1');
   }
+  if (trainingRoleId && staffRoleId &&
+      roleIds.includes(staffRoleId) && roleIds.includes(trainingRoleId)) {
+    return staffProgressionFromStep_('training-1');
+  }
   return staffProgressionFromStep_('staff-1');
 }
 
 function staffProgressionFromStep_(stepKey) {
+  if (stepKey === 'training-1') {
+    return { track: 'training', category: 1, complete: false, updatedAt: new Date().toISOString() };
+  }
   const match = /^(staff|senior|cofounder)-([123])$/.exec(String(stepKey || ''));
   if (!match) return { track: 'staff', category: 1, complete: false };
   return {
@@ -1479,6 +1492,7 @@ function staffStepKey_(progression) {
 }
 
 function staffStepLabel_(stepKey) {
+  if (stepKey === 'training-1') return 'Staff en formation · Catégorie 1';
   const match = /^(staff|senior|cofounder)-([123])$/.exec(String(stepKey || ''));
   if (!match) return 'Étape inconnue';
   return STAFF_TRACKS_[match[1]].label + ' · Catégorie ' + match[2];

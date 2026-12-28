@@ -13,6 +13,7 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
     ['SESSION_SECRET', 'a-test-session-secret-that-is-longer-than-thirty-two-characters'],
     ['DISCORD_GUILD_ID', '999999999999999999'],
     ['DISCORD_STAFF_ROLE_ID', '888888888888888888'],
+    ['DISCORD_STAFF_TRAINING_ROLE_ID', '1587115533025812656'],
     ['DISCORD_CLIENT_ID', 'test-client-id'],
     ['DISCORD_CLIENT_SECRET', 'test-client-secret'],
     ['DISCORD_PARTNERSHIP_WEBHOOK_URL', 'https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'],
@@ -384,6 +385,7 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   );
   const pathwaySteps = [
     ['', 'Formation libre'],
+    ['training-1', 'Staff en formation · Catégorie 1'],
     ['staff-1', 'Staff · Catégorie 1'], ['staff-2', 'Staff · Catégorie 2'], ['staff-3', 'Staff · Catégorie 3'],
     ['senior-1', 'Super Staff · Catégorie 1'], ['senior-2', 'Super Staff · Catégorie 2'], ['senior-3', 'Super Staff · Catégorie 3'],
     ['cofounder-1', 'Co-fondateur · Catégorie 1'], ['cofounder-2', 'Co-fondateur · Catégorie 2'], ['cofounder-3', 'Co-fondateur · Catégorie 3']
@@ -409,7 +411,7 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   });
   assert.match(pathwayHtml, /<strong>Staff Member<\/strong>/);
   assert.match(pathwayHtml, /src="https:\/\/cdn\.discordapp\.com\/avatars/);
-  assert.match(pathwayHtml, /aria-valuenow="4"/);
+  assert.match(pathwayHtml, /aria-valuenow="5"/);
   assert.match(pathwayHtml, /aria-current="step"/);
   assert.doesNotMatch(pathwayHtml, /Brie, ton guide|Consulte les formations disponibles pour ton étape/);
   assert.match(pathwayHtml, /Prendre plus de responsabilités/);
@@ -429,7 +431,7 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
     course: null,
     courseComplete: false
   }, { username: 'Nouveau Staff', avatarUrl: '', role: 'user' });
-  assert.match(firstStepHtml, /aria-valuenow="0"/);
+  assert.match(firstStepHtml, /aria-valuenow="1"/);
   assert.match(firstStepHtml, /<span aria-hidden="true">N<\/span>/);
   assert.doesNotMatch(firstStepHtml, /Étape à préparer|pathway-next/);
   const completedPathwayHtml = renderPathway({
@@ -440,8 +442,8 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
     course: null,
     courseComplete: false
   }, { username: 'Staff Member', avatarUrl: '', role: 'user' });
-  assert.match(completedPathwayHtml, /aria-valuenow="9"/);
-  assert.match(completedPathwayHtml, /9\/9 catégories terminées/);
+  assert.match(completedPathwayHtml, /aria-valuenow="10"/);
+  assert.match(completedPathwayHtml, /10\/10 étapes terminées/);
   assert.match(completedPathwayHtml, /Parcours terminé/);
   const serverCode = fs.readFileSync(path.join(__dirname, '../apps-script/Code.gs'), 'utf8');
   assert.doesNotMatch(serverCode, /members\/search/);
@@ -593,7 +595,7 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.equal(adminChallenge.user.role, 'admin');
   assert.equal(adminChallenge.username, 'polo2738jiji');
   assert.equal(context.dashboard(adminChallenge.token).assignments.length, 0);
-  const allStaffSteps = ['staff-1', 'staff-2', 'staff-3', 'senior-1', 'senior-2', 'senior-3', 'cofounder-1', 'cofounder-2', 'cofounder-3'];
+  const allStaffSteps = ['training-1', 'staff-1', 'staff-2', 'staff-3', 'senior-1', 'senior-2', 'senior-3', 'cofounder-1', 'cofounder-2', 'cofounder-3'];
   assert.deepEqual(JSON.parse(JSON.stringify(context.dashboard(adminChallenge.token).missingStaffSteps.map(step => step.key))), allStaffSteps);
   assert.deepEqual(JSON.parse(JSON.stringify(context.dashboard(verified.token).missingStaffSteps)), []);
 
@@ -748,7 +750,7 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.deepEqual(JSON.parse(JSON.stringify(firstStep.course.staffRoleIds)), [staffRoleId]);
   assert.deepEqual(JSON.parse(JSON.stringify(firstStep.course.staffRoleNames)), ['Staff test']);
   assert.equal(context.dashboard(adminChallenge.token).staffPlan.find(step => step.key === 'staff-1').courses[0].title, 'Parcours Staff · Catégorie 1');
-  assert.deepEqual(JSON.parse(JSON.stringify(context.dashboard(adminChallenge.token).missingStaffSteps.map(step => step.key))), allStaffSteps.slice(1));
+  assert.deepEqual(JSON.parse(JSON.stringify(context.dashboard(adminChallenge.token).missingStaffSteps.map(step => step.key))), ['training-1'].concat(allStaffSteps.slice(2)));
   const duplicateStepDraft = context.saveCourse(adminChallenge.token, {
     title: 'Autre formation Catégorie 1',
     published: false,
@@ -794,7 +796,7 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
     lessons: [{ type: 'text', title: 'Accueil', content: '<p>Étape suivante.</p>' }]
   });
   assert.equal(secondStep.ok, true, secondStep.error);
-  assert.deepEqual(JSON.parse(JSON.stringify(context.dashboard(adminChallenge.token).missingStaffSteps.map(step => step.key))), allStaffSteps.slice(2));
+  assert.deepEqual(JSON.parse(JSON.stringify(context.dashboard(adminChallenge.token).missingStaffSteps.map(step => step.key))), ['training-1'].concat(allStaffSteps.slice(3)));
   const secondStepCourse = context.getCourse(verified.token, secondStep.course.id);
   assert.equal(secondStepCourse.ok, true);
   assert.equal(context.completeLesson(verified.token, secondStepCourse.lessons[0].id).ok, true);
@@ -809,6 +811,34 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.equal(context.dashboard(verified.token).staffProgression.stepKey, 'staff-3');
   assert.equal(context.deleteCourse(adminChallenge.token, firstStepCourseId).ok, true);
   assert.equal(context.deleteCourse(adminChallenge.token, secondStep.course.id).ok, true);
+
+  const trainingRoleId = '1587115533025812656';
+  const trainingCourse = context.saveCourse(adminChallenge.token, {
+    title: 'Formation Staff en formation',
+    published: true,
+    staffStep: 'training-1',
+    staffOrder: 1,
+    staffRoleIds: [trainingRoleId],
+    staffRoleNames: ['Staff en formation'],
+    lessons: [{ type: 'text', title: 'Bienvenue', content: '<p>Validation de passage vers Staff.</p>' }]
+  });
+  assert.equal(trainingCourse.ok, true, trainingCourse.error);
+  memberRoles = [staffRoleId, trainingRoleId];
+  oauthUser = { id: '723456789012345678', username: 'stafftraining', global_name: 'Staff en formation' };
+  const trainingStart = context.beginDiscordOAuth();
+  context.doGet({ parameter: { oauth: 'callback', state: trainingStart.state, code: 'training-staff-code' } });
+  const trainingMember = context.getDiscordOAuthResult(trainingStart.state);
+  assert.equal(trainingMember.ok, true, trainingMember.error);
+  assert.equal(context.dashboard(trainingMember.token).staffProgression.stepKey, 'training-1');
+  assert.equal(context.dashboard(trainingMember.token).courses.some(course => course.id === trainingCourse.course.id), true);
+  const trainingCourseView = context.getCourse(trainingMember.token, trainingCourse.course.id);
+  assert.equal(trainingCourseView.ok, true);
+  assert.equal(context.completeLesson(trainingMember.token, trainingCourseView.lessons[0].id).ok, true);
+  assert.equal(context.requestStaffProgressionReview(trainingMember.token).ok, true);
+  const trainingRequest = context.dashboard(adminChallenge.token).progressionRequests[0];
+  assert.equal(context.reviewStaffProgressionRequest(adminChallenge.token, trainingRequest.id, 'approved').ok, true);
+  assert.equal(context.dashboard(trainingMember.token).staffProgression.stepKey, 'staff-1');
+  memberRoles = [staffRoleId];
 
   const seniorStaffRoleId = '1586063834806747328';
   properties.set('DISCORD_SENIOR_STAFF_ROLE_ID', seniorStaffRoleId);
