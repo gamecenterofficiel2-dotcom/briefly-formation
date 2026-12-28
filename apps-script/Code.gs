@@ -11,7 +11,7 @@ const TABLES_ = {
 };
 const STAFF_TRACKS_ = {
   staff: { label: 'Staff', next: 'senior' },
-  senior: { label: 'Staff Supérieur', next: 'cofounder' },
+  senior: { label: 'Super Staff', next: 'cofounder' },
   cofounder: { label: 'Co-fondateur', next: '' }
 };
 const STAFF_CATEGORIES_ = [1, 2, 3];
@@ -186,10 +186,13 @@ function completeDiscordOAuth_(params) {
   const displayName = String(user.id) === adminId
     ? String(user.username)
     : String(user.global_name || user.username);
-  return createDiscordLoginSession_(String(user.id), String(user.username), displayName, member.roles);
+  const avatarHash = typeof user.avatar === 'string' && /^[a-zA-Z0-9_]{1,128}$/.test(user.avatar)
+    ? user.avatar
+    : '';
+  return createDiscordLoginSession_(String(user.id), String(user.username), displayName, member.roles, avatarHash);
 }
 
-function createDiscordLoginSession_(discordId, discordUsername, displayName, discordRoles) {
+function createDiscordLoginSession_(discordId, discordUsername, displayName, discordRoles, avatarHash) {
   return withLock_(() => {
     const users = readTable_('Users');
     const user = users.find(item => item.discordId === discordId) || {
@@ -197,6 +200,10 @@ function createDiscordLoginSession_(discordId, discordUsername, displayName, dis
       role: 'user', createdAt: new Date().toISOString()
     };
     user.username = displayName;
+    user.avatarHash = avatarHash || '';
+    user.staffRoleIds = Array.isArray(discordRoles)
+      ? discordRoles.map(roleId => String(roleId)).filter(Boolean)
+      : [];
     user.role = discordId === PropertiesService.getScriptProperties().getProperty('ADMIN_DISCORD_ID') ? 'admin' : 'user';
     if (!user.staffProgression) user.staffProgression = staffProgressionFromRoles_(discordRoles);
     if (!users.some(item => item.id === user.id)) users.push(user);
@@ -323,7 +330,9 @@ function dashboard(token) {
     const staffProgression = getStaffProgressionSummary_(user, allCourses, allLessons, progress, progressionRequests);
     const visibleCourses = allCourses.filter(course => admin || (
       course.published && (course.staffStep
-        ? course.staffStep === staffProgression.stepKey
+        ? course.staffStep === staffProgression.stepKey &&
+          staffCourseMatchesUser_(course, user) &&
+          staffCourseAccessible_(course, allCourses, allLessons, progress, user)
         : assignments.some(assignment => assignment.userId === user.id && assignment.courseId === course.id))
     ));
     const courses = visibleCourses.map(course => {
@@ -381,6 +390,29 @@ function dashboard(token) {
       ok: true,
       user: publicUser_(user),
       staffProgression,
+      missingStaffSteps: admin
+        ? STAFF_STEPS_
+          .filter(stepKey => !allCourses.some(course => course.published && course.staffStep === stepKey))
+          .map(stepKey => ({ key: stepKey, label: staffStepLabel_(stepKey) }))
+        : [],
+      staffPlan: admin
+        ? STAFF_STEPS_.map(stepKey => ({
+          key: stepKey,
+          label: staffStepLabel_(stepKey),
+          courses: allCourses
+            .filter(course => course.published && course.staffStep === stepKey)
+            .sort((left, right) =>
+              (Number(left.staffOrder) || 1) - (Number(right.staffOrder) || 1) ||
+              String(left.title || '').localeCompare(String(right.title || '')))
+            .map(course => ({
+              title: course.title,
+              order: Number(course.staffOrder) || 1,
+              roles: Array.isArray(course.staffRoleNames) && course.staffRoleNames.length
+                ? course.staffRoleNames
+                : (Array.isArray(course.staffRoleIds) ? course.staffRoleIds : [])
+            }))
+        }))
+        : [],
       courses,
       assignments: admin ? visibleAssignments : visibleAssignments.filter(item => item.userId === user.id),
       members: admin ? users.filter(item => item.role !== 'admin').map(publicUser_) : [],
@@ -655,6 +687,13 @@ function saveCourse(token, input) {
     const title = cleanText_(input.title, 100);
     const description = cleanText_(input.description, 1000);
     const staffStep = typeof input.staffStep === 'string' ? input.staffStep : '';
+    const staffOrder = Math.max(1, Math.min(999, Number(input.staffOrder) || 1));
+    const staffRoleIds = Array.isArray(input.staffRoleIds)
+      ? input.staffRoleIds.map(roleId => String(roleId).trim()).filter(Boolean).slice(0, 20)
+      : [];
+    const staffRoleNames = Array.isArray(input.staffRoleNames)
+      ? input.staffRoleNames.map(roleName => cleanText_(roleName, 80)).filter(Boolean).slice(0, 20)
+      : [];
     if (staffStep && !STAFF_STEPS_.includes(staffStep)) {
       throw new Error('Sélectionnez une étape valide du parcours Staff.');
     }
@@ -666,9 +705,8 @@ function saveCourse(token, input) {
     const courses = readTable_('Courses');
     const existing = input.courseId ? courses.find(item => item.id === input.courseId) : null;
     if (input.courseId && !existing) throw new Error('Cette formation est introuvable.');
-    if (staffStep && input.published === true && courses.some(item =>
-      item.id !== (existing && existing.id) && item.staffStep === staffStep && item.published)) {
-      throw new Error('Une formation publiée est déjà associée à cette étape du parcours Staff.');
+    if (staffStep && staffRoleIds.some(roleId => !/^\d{17,20}$/.test(roleId))) {
+      throw new Error('Chaque ID de rôle Discord doit contenir uniquement les chiffres de son identifiant.');
     }
     const courseId = existing ? existing.id : Utilities.getUuid();
     const oldLessons = readTable_('Lessons').filter(lesson => lesson.courseId === courseId);
@@ -682,6 +720,9 @@ function saveCourse(token, input) {
     course.description = description;
     course.published = input.published === true;
     course.staffStep = staffStep;
+    course.staffOrder = staffStep ? staffOrder : 0;
+    course.staffRoleIds = staffStep ? staffRoleIds : [];
+    course.staffRoleNames = staffStep ? staffRoleNames : [];
     course.updatedAt = new Date().toISOString();
     course.createdBy = user.id;
     if (!existing) courses.push(course);
@@ -719,10 +760,6 @@ function setCoursePublished(token, courseId, published) {
     const courses = readTable_('Courses');
     const course = courses.find(item => item.id === courseId);
     if (!course) throw new Error('Formation introuvable.');
-    if (published === true && course.staffStep && courses.some(item =>
-      item.id !== course.id && item.staffStep === course.staffStep && item.published)) {
-      throw new Error('Une formation publiée est déjà associée à cette étape du parcours Staff.');
-    }
     course.published = published === true;
     course.updatedAt = new Date().toISOString();
     writeTable_('Courses', courses);
@@ -845,7 +882,12 @@ function getCourse(token, courseId) {
       assignment.userId === user.id && assignment.courseId === courseId);
     const progression = staffProgression_(user);
     const progressionCourse = course.staffStep && course.staffStep === staffStepKey_(progression);
-    if (!admin && (!course.published || (course.staffStep ? !progressionCourse : !assigned))) {
+    const staffAccessible = course.staffStep
+      ? staffCourseAccessible_(course, readTable_('Courses'), readTable_('Lessons'), readTable_('Progress'), user)
+      : true;
+    if (!admin && (!course.published || (course.staffStep
+      ? !progressionCourse || !staffCourseMatchesUser_(course, user) || !staffAccessible
+      : !assigned))) {
       throw new Error('Cette formation n’est pas encore accessible dans votre parcours.');
     }
     const progress = readTable_('Progress').filter(item => item.userId === user.id && item.courseId === courseId);
@@ -864,7 +906,18 @@ function getCourse(token, courseId) {
         }
         return result;
       });
-    return { ok: true, course, lessons, revision: getDashboardRevision_(user) };
+    const allCourses = readTable_('Courses');
+    const allLessons = readTable_('Lessons');
+    const allProgress = readTable_('Progress');
+    const summary = course.staffStep
+      ? getStaffProgressionSummary_(user, allCourses, allLessons, allProgress, readTable_('ProgressionRequests'))
+      : null;
+    return {
+      ok: true,
+      course: Object.assign({}, course, { staffPlanComplete: Boolean(summary && summary.courseComplete) }),
+      lessons,
+      revision: getDashboardRevision_(user)
+    };
   });
 }
 
@@ -1042,7 +1095,8 @@ function requireEnrolledLesson_(user, lessonId) {
   if (!course) throw new Error('Formation introuvable.');
   const progressionCourse = course.staffStep && course.staffStep === staffStepKey_(staffProgression_(user));
   if (user.role !== 'admin' && (!course.published || (course.staffStep
-    ? !progressionCourse
+    ? !progressionCourse || !staffCourseMatchesUser_(course, user) ||
+      !staffCourseAccessible_(course, readTable_('Courses'), readTable_('Lessons'), readTable_('Progress'), user)
     : !readTable_('Assignments').some(assignment =>
       assignment.userId === user.id && assignment.courseId === course.id)))) {
     throw new Error('Cette formation n’a pas été attribuée à votre compte.');
@@ -1166,6 +1220,7 @@ function logout(token) {
     const hash = sessionHash_(String(token || ''));
     CacheService.getScriptCache().remove('session-auth:' + hash);
     CacheService.getScriptCache().remove('session-auth:v2:' + hash);
+    CacheService.getScriptCache().remove('session-auth:v3:' + hash);
     writeTable_('Sessions', readTable_('Sessions').filter(item => item.tokenHash !== hash));
     return { ok: true };
   }));
@@ -1235,7 +1290,7 @@ function requireUser_(token) {
   if (typeof token !== 'string' || token.length < 40 || token.length > 100) throw new Error('Connexion requise.');
   const hash = sessionHash_(token);
   const cache = CacheService.getScriptCache();
-  const cacheKey = 'session-auth:v2:' + hash;
+  const cacheKey = 'session-auth:v3:' + hash;
   const cached = cache.get(cacheKey);
   if (cached) {
     const entry = JSON.parse(cached);
@@ -1260,9 +1315,17 @@ function requireUser_(token) {
 
 function publicUser_(user) {
   const progression = staffProgression_(user);
+  const avatarHash = typeof user.avatarHash === 'string' && /^[a-zA-Z0-9_]{1,128}$/.test(user.avatarHash)
+    ? user.avatarHash
+    : '';
+  const avatarUrl = avatarHash && /^\d{17,20}$/.test(String(user.discordId || ''))
+    ? 'https://cdn.discordapp.com/avatars/' + user.discordId + '/' + avatarHash +
+      (avatarHash.startsWith('a_') ? '.gif' : '.png') + '?size=128'
+    : '';
   return {
     id: user.id,
     username: user.username,
+    avatarUrl,
     role: user.role,
     staffProgression: {
       track: progression.track,
@@ -1352,7 +1415,7 @@ function cacheSession_(session, user) {
   const remainingSeconds = Math.ceil((session.expiresAt - Date.now()) / 1000);
   if (remainingSeconds <= 0) return;
   CacheService.getScriptCache().put(
-    'session-auth:v2:' + session.tokenHash,
+    'session-auth:v3:' + session.tokenHash,
     JSON.stringify({ expiresAt: session.expiresAt, user: publicUserForCache_(user) }),
     Math.min(CACHE_TTL_SECONDS_, remainingSeconds)
   );
@@ -1363,6 +1426,8 @@ function publicUserForCache_(user) {
     id: user.id,
     username: user.username,
     discordId: user.discordId,
+    avatarHash: user.avatarHash || '',
+    staffRoleIds: Array.isArray(user.staffRoleIds) ? user.staffRoleIds : [],
     role: user.role,
     staffProgression: staffProgression_(user)
   };
@@ -1419,17 +1484,58 @@ function staffStepLabel_(stepKey) {
   return STAFF_TRACKS_[match[1]].label + ' · Catégorie ' + match[2];
 }
 
+function staffCourseMatchesUser_(course, user) {
+  const roleIds = Array.isArray(course.staffRoleIds) ? course.staffRoleIds.map(String) : [];
+  if (!roleIds.length) return true;
+  const memberRoleIds = Array.isArray(user.staffRoleIds) ? user.staffRoleIds.map(String) : [];
+  return roleIds.some(roleId => memberRoleIds.includes(roleId));
+}
+
+function staffPlanCourses_(courses, stepKey, user) {
+  return courses
+    .filter(course => course.published && course.staffStep === stepKey && staffCourseMatchesUser_(course, user))
+    .sort((left, right) =>
+      (Number(left.staffOrder) || 1) - (Number(right.staffOrder) || 1) ||
+      String(left.title || '').localeCompare(String(right.title || '')));
+}
+
+function staffCourseAccessible_(course, courses, lessons, progress, user) {
+  if (!course || !course.staffStep) return true;
+  const plan = staffPlanCourses_(courses, course.staffStep, user);
+  const courseIndex = plan.findIndex(item => item.id === course.id);
+  if (courseIndex < 0) return false;
+  for (let index = 0; index < courseIndex; index++) {
+    const previous = plan[index];
+    const previousLessons = lessons.filter(item => item.courseId === previous.id);
+    if (!previousLessons.length) return false;
+    const completed = previousLessons.every(item =>
+      progress.some(entry => entry.userId === user.id && entry.lessonId === item.id && entry.completedAt));
+    if (!completed) return false;
+  }
+  return true;
+}
+
 function getStaffProgressionSummary_(user, courses, lessons, progress, requests) {
   const progression = staffProgression_(user);
   const stepKey = staffStepKey_(progression);
-  const course = stepKey
-    ? courses.find(item => item.staffStep === stepKey && item.published) || null
-    : null;
-  const courseLessons = course
-    ? lessons.filter(item => item.courseId === course.id).sort((a, b) => a.order - b.order)
-    : [];
-  const completedLessons = courseLessons.filter(lesson =>
-    progress.some(item => item.userId === user.id && item.lessonId === lesson.id && item.completedAt)).length;
+  const planCourses = stepKey ? staffPlanCourses_(courses, stepKey, user) : [];
+  const planProgress = planCourses.map(course => {
+    const courseLessons = lessons.filter(item => item.courseId === course.id).sort((a, b) => a.order - b.order);
+    const completedLessons = courseLessons.filter(lesson =>
+      progress.some(item => item.userId === user.id && item.lessonId === lesson.id && item.completedAt)).length;
+    return {
+      id: course.id,
+      title: course.title,
+      description: course.description || '',
+      staffOrder: Number(course.staffOrder) || 1,
+      lessonCount: courseLessons.length,
+      completedLessons,
+      complete: Boolean(courseLessons.length && completedLessons === courseLessons.length)
+    };
+  });
+  const courseComplete = Boolean(planProgress.length && planProgress.every(item => item.complete));
+  const course = planProgress.find(item => !item.complete) || planProgress[planProgress.length - 1] || null;
+  const completedLessons = course ? course.completedLessons : 0;
   const pendingRequest = requests.find(item =>
     item.userId === user.id && item.stepKey === stepKey && item.status === 'pending') || null;
   const currentIndex = stepKey ? STAFF_STEPS_.indexOf(stepKey) : STAFF_STEPS_.length;
@@ -1450,10 +1556,11 @@ function getStaffProgressionSummary_(user, courses, lessons, progress, requests)
       id: course.id,
       title: course.title,
       description: course.description || '',
-      lessonCount: courseLessons.length
+      lessonCount: course.lessonCount
     } : null,
+    courses: planProgress,
     completedLessons,
-    courseComplete: Boolean(courseLessons.length && completedLessons === courseLessons.length),
+    courseComplete,
     pendingRequest: pendingRequest ? {
       id: pendingRequest.id,
       status: pendingRequest.status,
