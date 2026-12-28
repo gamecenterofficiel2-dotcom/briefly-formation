@@ -257,6 +257,35 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.match(appHtml, /data-workspace-target="partnerships">Partenariats/);
   assert.match(appHtml, /data-workspace-view="pathway"/);
   assert.match(appHtml, /data-workspace-view="courses"/);
+  assert.match(appHtml, /\.workspace-view:not\(\.is-active\)\{display:none\}/);
+  assert.match(appHtml, /\.grid\.workspace-view\.is-active\{display:grid\}/);
+  assert.match(appHtml, /function renderStaffCourseSetupNotice/);
+  assert.match(appHtml, /Le parcours Staff n’est pas encore entièrement configuré/);
+  assert.match(appHtml, /Ouvrir l’Atelier de formation/);
+  assert.match(appHtml, /admin\?renderStaffCourseSetupNotice\(data\.missingStaffSteps\|\|\[\],data\.staffPlan\|\|\[\]\):''/);
+  assert.match(appHtml, /name="staffOrder"/);
+  assert.match(appHtml, /name="staffRoleIds"/);
+  assert.match(appHtml, /name="staffRoleNames"/);
+  const setupNoticeFunction = appHtml.slice(
+    appHtml.indexOf('function renderStaffCourseSetupNotice'),
+    appHtml.indexOf('\n    function renderStaffProgressionPanel')
+  );
+  const renderSetupNotice = vm.runInNewContext(`${setupNoticeFunction}; renderStaffCourseSetupNotice`, {
+    escapeHtml: value => String(value).replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character])
+  });
+  assert.equal(renderSetupNotice([], []), '');
+  const setupPlan = [
+    { label: 'Staff · Catégorie 1', courses: [] },
+    { label: 'Super Staff · Catégorie 2', courses: [{ order: 1, title: 'Formation SS', roles: ['Super Staff'] }] }
+  ];
+  const missingStepsNotice = renderSetupNotice([{ label: 'Staff · Catégorie 1' }, { label: 'Super Staff · Catégorie 2' }], setupPlan);
+  assert.match(missingStepsNotice, /Staff · Catégorie 1/);
+  assert.match(missingStepsNotice, /Super Staff · Catégorie 2/);
+  assert.match(missingStepsNotice, /data-workspace-target="admin-tools"/);
+  assert.match(appHtml, /\.pathway-progress-fill\{background:linear-gradient\(90deg,#326cb7,#8bbcff\)/);
+  assert.match(appHtml, /\.pathway-group\.is-current \.pathway-group-index\{border-color:#75aef5/);
   assert.doesNotMatch(appHtml, /<a href="#(?:workspace-overview|admin-courses|partnership-section|admin-progression|admin-tools|admin-answers)/);
   assert.match(appHtml, /admin\?`<details class="admin-menu"><summary>Administration/);
   assert.match(appHtml, /id="admin-tools"/);
@@ -303,11 +332,15 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.match(appHtml, /aria-controls="staff-profile-details"/);
   assert.match(appHtml, /function installStaffProfileToggle/);
   assert.match(appHtml, /installStaffProfileToggle\(\);/);
-  assert.match(appHtml, /trois niveaux, avec trois catégories chacun/);
+  assert.doesNotMatch(appHtml, /Trois niveaux, trois catégories par niveau/);
   assert.match(appHtml, /prefers-reduced-motion:reduce/);
   assert.match(appHtml, /role="progressbar"/);
   assert.match(appHtml, /pathway-progress-fill/);
-  assert.match(appHtml, /data-workspace-target="courses">Voir mes formations/);
+  assert.match(appHtml, /briefly-mascot-guide\.jpg/);
+  assert.doesNotMatch(appHtml, /Brie, ton guide|Consulte les formations disponibles pour ton étape/);
+  assert.match(appHtml, /Les étapes de ton parcours/);
+  assert.match(appHtml, /data-workspace-target="courses">Formations/);
+  assert.doesNotMatch(appHtml, /pathway-next-label|pathway-course-link/);
   assert.doesNotMatch(appHtml, /class="pathway-course"/);
   assert.match(appHtml, /data-open-course="\$\{escapeHtml\(course\.id\)\}">Ouvrir la formation/);
   assert.match(appHtml, /id="request-progression"/);
@@ -317,7 +350,7 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.match(appHtml, /\$\{renderStaffProgressionPanel\(data\.staffProgression,user\)\}/);
   assert.match(appHtml, /function installWorkspaceNavigation/);
   assert.match(appHtml, /section\.classList\.toggle\('is-active',section===view\)/);
-  assert.doesNotMatch(appHtml, /Demander cette formation|Demande reçue|En attente de validation/);
+  assert.doesNotMatch(appHtml, /Demander cette formation|Demande reçue/);
   assert.doesNotMatch(appHtml, /location\.reload/);
   const toggleFunction = appHtml.slice(
     appHtml.indexOf('function installStaffProfileToggle'),
@@ -352,7 +385,7 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   const pathwaySteps = [
     ['', 'Formation libre'],
     ['staff-1', 'Staff · Catégorie 1'], ['staff-2', 'Staff · Catégorie 2'], ['staff-3', 'Staff · Catégorie 3'],
-    ['senior-1', 'Staff Supérieur · Catégorie 1'], ['senior-2', 'Staff Supérieur · Catégorie 2'], ['senior-3', 'Staff Supérieur · Catégorie 3'],
+    ['senior-1', 'Super Staff · Catégorie 1'], ['senior-2', 'Super Staff · Catégorie 2'], ['senior-3', 'Super Staff · Catégorie 3'],
     ['cofounder-1', 'Co-fondateur · Catégorie 1'], ['cofounder-2', 'Co-fondateur · Catégorie 2'], ['cofounder-3', 'Co-fondateur · Catégorie 3']
   ];
   const renderPathway = vm.runInNewContext(`${pathwayFunction}; renderStaffProgressionPanel`, {
@@ -364,10 +397,10 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   });
   const pathwayHtml = renderPathway({
     stepKey: 'senior-2',
-    stepLabel: 'Staff Supérieur · Catégorie 2',
+    stepLabel: 'Super Staff · Catégorie 2',
     complete: false,
     pendingRequest: null,
-    course: { title: 'Formation Staff Supérieur' },
+    course: { title: 'Formation Super Staff' },
     courseComplete: true
   }, {
     username: 'Staff Member',
@@ -378,12 +411,38 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.match(pathwayHtml, /src="https:\/\/cdn\.discordapp\.com\/avatars/);
   assert.match(pathwayHtml, /aria-valuenow="4"/);
   assert.match(pathwayHtml, /aria-current="step"/);
-  assert.match(pathwayHtml, /Validation|Formation terminée/);
-  assert.match(pathwayHtml, /Staff Supérieur/);
+  assert.doesNotMatch(pathwayHtml, /Brie, ton guide|Consulte les formations disponibles pour ton étape/);
+  assert.match(pathwayHtml, /Prendre plus de responsabilités/);
+  assert.match(pathwayHtml, /Ton avancement/);
+  assert.match(pathwayHtml, /À faire maintenant/);
+  assert.match(pathwayHtml, /À faire maintenant/);
+  assert.match(pathwayHtml, /Super Staff/);
+  assert.doesNotMatch(pathwayHtml, /Staff Supérieur|pathway-next|data-workspace-target="courses"/);
   assert.match(pathwayHtml, /Co-fondateur/);
-  assert.match(pathwayHtml, /data-workspace-target="courses">Voir mes formations/);
-  assert.doesNotMatch(pathwayHtml, /Formation Staff Supérieur/);
+  assert.doesNotMatch(pathwayHtml, /Formation Super Staff/);
   assert.doesNotMatch(pathwayHtml, /staff-1|senior-2/);
+  const firstStepHtml = renderPathway({
+    stepKey: 'staff-1',
+    stepLabel: 'Staff · Catégorie 1',
+    complete: false,
+    pendingRequest: null,
+    course: null,
+    courseComplete: false
+  }, { username: 'Nouveau Staff', avatarUrl: '', role: 'user' });
+  assert.match(firstStepHtml, /aria-valuenow="0"/);
+  assert.match(firstStepHtml, /<span aria-hidden="true">N<\/span>/);
+  assert.doesNotMatch(firstStepHtml, /Étape à préparer|pathway-next/);
+  const completedPathwayHtml = renderPathway({
+    stepKey: '',
+    stepLabel: 'Parcours terminé',
+    complete: true,
+    pendingRequest: null,
+    course: null,
+    courseComplete: false
+  }, { username: 'Staff Member', avatarUrl: '', role: 'user' });
+  assert.match(completedPathwayHtml, /aria-valuenow="9"/);
+  assert.match(completedPathwayHtml, /9\/9 catégories terminées/);
+  assert.match(completedPathwayHtml, /Parcours terminé/);
   const serverCode = fs.readFileSync(path.join(__dirname, '../apps-script/Code.gs'), 'utf8');
   assert.doesNotMatch(serverCode, /members\/search/);
   assert.doesNotMatch(serverCode, /ANYONE_WITH_LINK|setSharing/);
@@ -534,6 +593,9 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
   assert.equal(adminChallenge.user.role, 'admin');
   assert.equal(adminChallenge.username, 'polo2738jiji');
   assert.equal(context.dashboard(adminChallenge.token).assignments.length, 0);
+  const allStaffSteps = ['staff-1', 'staff-2', 'staff-3', 'senior-1', 'senior-2', 'senior-3', 'cofounder-1', 'cofounder-2', 'cofounder-3'];
+  assert.deepEqual(JSON.parse(JSON.stringify(context.dashboard(adminChallenge.token).missingStaffSteps.map(step => step.key))), allStaffSteps);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.dashboard(verified.token).missingStaffSteps)), []);
 
   const forbiddenCourse = context.saveCourse(verified.token, {
     title: 'Formation interdite', lessons: [{ type: 'text', title: 'Texte', content: '<p>Contenu</p>' }]
@@ -675,10 +737,18 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
     description: 'Formation liée à la première étape.',
     published: true,
     staffStep: 'staff-1',
+    staffOrder: 1,
+    staffRoleIds: [staffRoleId],
+    staffRoleNames: ['Staff test'],
     lessons: [{ type: 'text', title: 'Accueil', content: '<p>Bienvenue.</p>' }]
   });
   assert.equal(firstStep.ok, true, firstStep.error);
   const firstStepCourseId = firstStep.course.id;
+  assert.equal(firstStep.course.staffOrder, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(firstStep.course.staffRoleIds)), [staffRoleId]);
+  assert.deepEqual(JSON.parse(JSON.stringify(firstStep.course.staffRoleNames)), ['Staff test']);
+  assert.equal(context.dashboard(adminChallenge.token).staffPlan.find(step => step.key === 'staff-1').courses[0].title, 'Parcours Staff · Catégorie 1');
+  assert.deepEqual(JSON.parse(JSON.stringify(context.dashboard(adminChallenge.token).missingStaffSteps.map(step => step.key))), allStaffSteps.slice(1));
   const duplicateStepDraft = context.saveCourse(adminChallenge.token, {
     title: 'Autre formation Catégorie 1',
     published: false,
@@ -686,14 +756,28 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
     lessons: [{ type: 'text', title: 'Accueil', content: '<p>Autre contenu.</p>' }]
   });
   assert.equal(duplicateStepDraft.ok, true, duplicateStepDraft.error);
-  assert.equal(context.setCoursePublished(adminChallenge.token, duplicateStepDraft.course.id, true).ok, false);
+  assert.equal(context.setCoursePublished(adminChallenge.token, duplicateStepDraft.course.id, true).ok, true);
   assert.equal(context.deleteCourse(adminChallenge.token, duplicateStepDraft.course.id).ok, true);
   assert.equal(context.dashboard(verified.token).staffProgression.stepKey, 'staff-1');
   assert.equal(context.dashboard(verified.token).courses.some(course => course.id === firstStepCourseId), true);
   assert.equal(context.assignCourse(adminChallenge.token, verified.user.id, firstStepCourseId).ok, false);
   const firstStepCourse = context.getCourse(verified.token, firstStepCourseId);
   assert.equal(firstStepCourse.ok, true);
+  const sequentialCourse = context.saveCourse(adminChallenge.token, {
+    title: 'Staff Catégorie 1 — Rang 2',
+    published: true,
+    staffStep: 'staff-1',
+    staffOrder: 2,
+    staffRoleIds: [staffRoleId],
+    staffRoleNames: ['Staff test'],
+    lessons: [{ type: 'text', title: 'Deuxième étape', content: '<p>Ordre séquentiel.</p>' }]
+  });
+  assert.equal(sequentialCourse.ok, true, sequentialCourse.error);
+  assert.equal(context.getCourse(verified.token, sequentialCourse.course.id).ok, false);
   assert.equal(context.completeLesson(verified.token, firstStepCourse.lessons[0].id).ok, true);
+  assert.equal(context.getCourse(verified.token, sequentialCourse.course.id).ok, true);
+  const sequentialLesson = context.getCourse(verified.token, sequentialCourse.course.id);
+  assert.equal(context.completeLesson(verified.token, sequentialLesson.lessons[0].id).ok, true);
   const firstReview = context.requestStaffProgressionReview(verified.token);
   assert.equal(firstReview.ok, true, firstReview.error);
   const pendingRequest = context.dashboard(adminChallenge.token).progressionRequests[0];
@@ -710,6 +794,7 @@ test('Discord-only login, Staff verification, course authoring, files, and learn
     lessons: [{ type: 'text', title: 'Accueil', content: '<p>Étape suivante.</p>' }]
   });
   assert.equal(secondStep.ok, true, secondStep.error);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.dashboard(adminChallenge.token).missingStaffSteps.map(step => step.key))), allStaffSteps.slice(2));
   const secondStepCourse = context.getCourse(verified.token, secondStep.course.id);
   assert.equal(secondStepCourse.ok, true);
   assert.equal(context.completeLesson(verified.token, secondStepCourse.lessons[0].id).ok, true);

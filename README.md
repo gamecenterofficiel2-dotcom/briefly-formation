@@ -5,7 +5,7 @@ Portail de formation en français, hébergé sur GitHub Pages. Le membre se conn
 ## 1. Préparer Google Sheets et Apps Script
 
 1. Créez une feuille Google Sheets. Copiez son ID depuis l'URL : c'est la valeur entre `/d/` et `/edit`.
-2. Ouvrez [script.google.com](https://script.google.com) et créez un projet autonome. Créez-y un fichier `Code.gs` et un fichier HTML nommé `App`, puis copiez le contenu de `apps-script/Code.gs` et `apps-script/App.html`.
+2. Ouvrez [script.google.com](https://script.google.com) et créez un projet autonome. Créez-y un fichier `Code.gs` et un fichier HTML nommé `App`, puis copiez le contenu de `apps-script/Code.gs` et `apps-script/App.html`. L’illustration de Brie affichée dans le parcours est servie par GitHub Pages : conservez aussi `public/assets/briefly-mascot-guide.jpg` dans les fichiers publiés du site.
 3. Déployez d’abord le projet comme application Web (**Déployer → Nouveau déploiement → Application Web**, exécution en tant que vous; accès pour les visiteurs du portail), puis copiez l’URL terminant par `/exec`.
 4. Dans le [portail développeur Discord](https://discord.com/developers/applications), créez ou ouvrez l’application Discord. Dans **OAuth2 → General**, ajoutez comme redirect URI l’URL Apps Script suivie de `?oauth=callback` (par exemple `https://script.google.com/macros/s/ID_DU_DEPLOIEMENT/exec?oauth=callback`). Copiez le Client ID et créez/copiez le Client Secret. La connexion Staff se fait par OAuth et ne nécessite pas de bot; un bot est nécessaire uniquement pour publier les partenariats.
 5. Dans **Paramètres du projet → Propriétés du script**, ajoutez :
@@ -19,7 +19,7 @@ Portail de formation en français, hébergé sur GitHub Pages. Le membre se conn
    | `DISCORD_CLIENT_SECRET` | Client Secret de l’application Discord |
    | `DISCORD_GUILD_ID` | ID de votre serveur Discord |
    | `DISCORD_STAFF_ROLE_ID` | ID du rôle Staff requis |
-   | `DISCORD_SENIOR_STAFF_ROLE_ID` | ID du rôle Staff Supérieur; configurez-le avec l’ID `1586063834806747328` fourni pour votre serveur |
+   | `DISCORD_SENIOR_STAFF_ROLE_ID` | ID du rôle Super Staff; configurez-le avec l’ID `1586063834806747328` fourni pour votre serveur |
    | `DISCORD_COFOUNDER_ROLE_ID` | ID du rôle Co-fondateur (facultatif, uniquement pour initialiser directement les nouveaux comptes déjà Co-fondateurs) |
    | `DISCORD_PARTNERSHIP_WEBHOOK_URL` | URL complète d’un webhook Discord privé pour le salon de partenariats |
    | `PARTNERSHIP_MENTION_ROLES` | Liste JSON facultative des rôles autorisés, par exemple `[{"id":"123456789012345678","name":"Partenaires"}]`; les options `@here` et `@everyone` sont toujours disponibles |
@@ -47,8 +47,8 @@ GitHub Pages ne peut pas exécuter Node.js ni un serveur API. C'est pourquoi l'i
 ## Créer et suivre les formations
 
 - Connectez-vous avec le compte Discord dont l’ID correspond à `ADMIN_DISCORD_ID` (le compte de Polo). C’est le seul compte auquel le serveur attribue le rôle admin; les autres membres ne peuvent ni créer ni publier de formation.
-- Un nouveau membre Staff commence au niveau **Staff · Catégorie 1**, sauf si son rôle Discord correspond à l’ID de Staff Supérieur ou de Co-fondateur configuré ci-dessus; dans ce cas, il commence à la Catégorie 1 de ce niveau. Configurez les propriétés des rôles avant que les membres concernés se connectent après l’installation. Une progression déjà initialisée n’est pas changée automatiquement par les rôles Discord.
-- Le parcours suit neuf étapes, dans cet ordre : Staff Catégories 1, 2 et 3; Staff Supérieur Catégories 1, 2 et 3; Co-fondateur Catégories 1, 2 et 3. À la dernière validation, le parcours est terminé. La progression du site est distincte des rôles Discord; l’attribution des rôles reste manuelle.
+- Un nouveau membre Staff commence au niveau **Staff · Catégorie 1**, sauf si son rôle Discord correspond à l’ID de Super Staff ou de Co-fondateur configuré ci-dessus; dans ce cas, il commence à la Catégorie 1 de ce niveau. Configurez les propriétés des rôles avant que les membres concernés se connectent après l’installation. Une progression déjà initialisée n’est pas changée automatiquement par les rôles Discord.
+- Le parcours suit neuf étapes, dans cet ordre : Staff Catégories 1, 2 et 3; Super Staff Catégories 1, 2 et 3; Co-fondateur Catégories 1, 2 et 3. À la dernière validation, le parcours est terminé. La progression du site est distincte des rôles Discord; l’attribution des rôles reste manuelle.
 - Dans **Atelier de formation**, liez une formation publiée à une étape à l’aide du menu **Étape du parcours Staff**. Une seule formation publiée peut être liée à chaque étape. Elle est automatiquement accessible aux membres à cette étape, sans attribution manuelle; les autres formations peuvent rester libres et être attribuées comme auparavant.
 - Une fois tous les modules de la formation d’étape terminés, le membre peut envoyer une demande de validation. Les administrateurs la retrouvent dans **Administration → Demandes de validation** et peuvent valider ou refuser. Une validation débloque la prochaine étape; un refus laisse le membre à son niveau et il peut demander à nouveau. L’administration n’attribue jamais automatiquement de rôle Discord.
 - Un membre doit d’abord se connecter au moins une fois avec Discord et avoir le rôle Staff pour apparaître dans la liste de l’administrateur. Dans **Formations**, créez et publiez un parcours, puis sélectionnez le membre et cliquez **Attribuer**. Il n’y a pas de demande d’inscription : l’administrateur donne et peut retirer l’accès directement.
